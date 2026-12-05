@@ -1,0 +1,236 @@
+{
+  "source": "https://sdrbench.github.io/",
+  "datatype": "little-endian IEEE-754 binary32",
+  "relative_bounds": [
+    0.0001,
+    0.001,
+    0.01
+  ],
+  "fields": [
+    {
+      "dataset": "exaalt",
+      "field": "vx.f32",
+      "path": "exaalt/vx.f32",
+      "shape": "2869440",
+      "values": 2869440,
+      "bytes": 11477760,
+      "sha256": "c4794e65e9f51444241806dc4a77f19ec1fdc36c4d485b07901dd1cad209dd35"
+    },
+    {
+      "dataset": "exaalt",
+      "field": "vy.f32",
+      "path": "exaalt/vy.f32",
+      "shape": "2869440",
+      "values": 2869440,
+      "bytes": 11477760,
+      "sha256": "c0cb3ac89c607bbdfe64c2263db041ac0c82174e928483424bbff928d144f794"
+    },
+    {
+      "dataset": "exaalt",
+      "field": "vz.f32",
+      "path": "exaalt/vz.f32",
+      "shape": "2869440",
+      "values": 2869440,
+      "bytes": 11477760,
+      "sha256": "5b2d9e1a4433425568d400cfab383866725eca12ab78d865f09daeb2e49be72c"
+    },
+    {
+      "dataset": "exaalt",
+      "field": "xx.f32",
+      "path": "exaalt/xx.f32",
+      "shape": "2869440",
+      "values": 2869440,
+      "bytes": 11477760,
+      "sha256": "ba223cb24eece46711f4c9acf83ae4e6ec37669e8c879e70867c2bea7068f5a6"
+    },
+    {
+      "dataset": "exaalt",
+      "field": "yy.f32",
+      "path": "exaalt/yy.f32",
+      "shape": "2869440",
+      "values": 2869440,
+      "bytes": 11477760,
+      "sha256": "51541e1ae9e7a4dbffd7ba54821f513789930f1e98bb31a4063d7ffe38210308"
+    },
+    {
+      "dataset": "exaalt",
+      "field": "zz.f32",
+      "path": "exaalt/zz.f32",
+      "shape": "2869440",
+      "values": 2869440,
+      "bytes": 11477760,
+      "sha256": "3fe0ba131760bf547770083926481aabe9734ad2959ed4468ce21dd08b548133"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "CLOUDf48.bin.f32",
+      "path": "hurricane/CLOUDf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "c0300b207e87948f183226a0fb93d83924946ae34ae53015d7bfb667724d5000"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "Pf48.bin.f32",
+      "path": "hurricane/Pf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "aeab396bf9c565544880ddeb665a4d98f9aeb65619a869adfea3936b46c2aff3"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "PRECIPf48.bin.f32",
+      "path": "hurricane/PRECIPf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "686d0a49910e21b80e026bcb4221daae4cb93668f3c844e1653f574a5c8980c4"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "QCLOUDf48.bin.f32",
+      "path": "hurricane/QCLOUDf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "2f7eb21465e72c18fa5e2e0401c4e84aa1fd516e8d8b128aa88eeae1f667acef"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "QGRAUPf48.bin.f32",
+      "path": "hurricane/QGRAUPf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "489a8bc038820148e8a83d7ae54cbf6cdfacb9a0224295f53c91432f800a1fd6"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "QICEf48.bin.f32",
+      "path": "hurricane/QICEf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "6ba078572910623422f9cbe38b12af2c8c993f43ff937e654602c3ffba1eae6c"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "QRAINf48.bin.f32",
+      "path": "hurricane/QRAINf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "9722f3bf9b7588ee5d44e2dbae0b61242500b853762395dfcbc39b4d26dc60ab"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "QSNOWf48.bin.f32",
+      "path": "hurricane/QSNOWf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "1bfe64d657b9d452684059b1f74b805e99f47242602bad273a130dad74a013fb"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "QVAPORf48.bin.f32",
+      "path": "hurricane/QVAPORf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "586c88340b2c33407aa45a7f0c63debdf1e34762eb1fa8b7bb41116d7257f14d"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "TCf48.bin.f32",
+      "path": "hurricane/TCf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "d170a0ce36a3eeb2f86598726d60cb1b5cc84cabdc76e036203eda994b213e31"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "Uf48.bin.f32",
+      "path": "hurricane/Uf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "d60dc2722819be5fb40afd115185de6aeca8b49281129a03dd50f26755285b37"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "Vf48.bin.f32",
+      "path": "hurricane/Vf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "87da5ec5b9fa1bafdf05aaf71e5acec6b619e31a625920aa9414ab3111dd218f"
+    },
+    {
+      "dataset": "hurricane",
+      "field": "Wf48.bin.f32",
+      "path": "hurricane/Wf48.bin.f32",
+      "shape": "100x500x500",
+      "values": 25000000,
+      "bytes": 100000000,
+      "sha256": "194414b8a66446b7f5e105c2e855ccf62132de5621a5b068f150a272759aec01"
+    },
+    {
+      "dataset": "nyx",
+      "field": "baryon_density.f32",
+      "path": "nyx/baryon_density.f32",
+      "shape": "512x512x512",
+      "values": 134217728,
+      "bytes": 536870912,
+      "sha256": "352856560d319c207622662484d358bce2198282de4a50c7d5963b97a4f2986d"
+    },
+    {
+      "dataset": "nyx",
+      "field": "dark_matter_density.f32",
+      "path": "nyx/dark_matter_density.f32",
+      "shape": "512x512x512",
+      "values": 134217728,
+      "bytes": 536870912,
+      "sha256": "d7cd7ad513afc8b31867e7cab58df8bf28f6e44314e340b8483dbd2057bbe438"
+    },
+    {
+      "dataset": "nyx",
+      "field": "temperature.f32",
+      "path": "nyx/temperature.f32",
+      "shape": "512x512x512",
+      "values": 134217728,
+      "bytes": 536870912,
+      "sha256": "805895e894603952a156605e5b1ffae0bd37f349daa089036a49b8a4a5ed90bd"
+    },
+    {
+      "dataset": "nyx",
+      "field": "velocity_x.f32",
+      "path": "nyx/velocity_x.f32",
+      "shape": "512x512x512",
+      "values": 134217728,
+      "bytes": 536870912,
+      "sha256": "8796f3bbb05f4b203799f8daba6f5c05258efb769179dcc2b231d2f058fde86b"
+    },
+    {
+      "dataset": "nyx",
+      "field": "velocity_y.f32",
+      "path": "nyx/velocity_y.f32",
+      "shape": "512x512x512",
+      "values": 134217728,
+      "bytes": 536870912,
+      "sha256": "1adf59dd2bf1b2a79b3ebbac99a547f448a423f4e30c170fb331adb948318eff"
+    },
+    {
+      "dataset": "nyx",
+      "field": "velocity_z.f32",
+      "path": "nyx/velocity_z.f32",
+      "shape": "512x512x512",
+      "values": 134217728,
+      "bytes": 536870912,
+      "sha256": "619553bbe1222743c22cac4da57e64d79659cf3cd1c10a7137aadba9156158b9"
+    }
+  ]
+}

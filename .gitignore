@@ -1,0 +1,26 @@
+# Local build products and generated measurements
+**/build/
+**/target/
+**/project/project/
+**/test_run_dir/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.bsp/
+.metals/
+.Xil/
+*.jou
+*.log
+*.wdb
+*.vcd
+*.dcp
+*.xclbin
+*.xo
+*.bit
+hardware/generated/
+evaluation/generated/
+.env
+
+.fpga_environment_state/
+**/.sbt/

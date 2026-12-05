@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flowsz"
+version = "0.1.0"
+description = "Reference codec for the FlowSZ streaming FPGA compressor"
+requires-python = ">=3.10"
+
+[project.scripts]
+flowsz = "flowsz.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["flowsz*"]
