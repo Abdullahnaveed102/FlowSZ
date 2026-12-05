@@ -20,4 +20,4 @@ Checked locally on 4 December 2026:
 
 No new full place-and-route run or physical-board experiment was performed for
 this repository extraction. Recorded throughput and energy tables describe the
-original board campaign. GitHub Actions is configured but has not run remotely.
+original board campaign. The validation results above are from local testing.
