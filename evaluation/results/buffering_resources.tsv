@@ -1,3 +1,0 @@
-architecture	period_ns	target_mhz	wns_ns	whs_ns	estimated_fmax_mhz	clb_luts	logic_luts	memory_luts	clb_registers	bram_tiles	uram	dsps	raw_tile_storage_bits	extra_luts_vs_direct_pct	extra_registers_vs_direct_pct	fully_routed
-flow_local_decision	2.500	400.0	-0.044	0.041	393.0817610062893	16233	14436	1797	27715	0	0	0	0	0.0	0.0	true
-matched_triple_buffer_replay	2.500	400.0	0.017	0.011	402.73862263391055	18090	14985	3105	28025	0	0	0	24576	11.439660	1.118528	true

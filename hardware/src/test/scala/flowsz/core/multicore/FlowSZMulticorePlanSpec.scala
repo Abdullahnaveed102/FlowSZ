@@ -8,7 +8,7 @@ final class FlowSZMulticorePlanSpec
     with Matchers {
   "The multicore tiling plan" - {
     "covers every core exactly once for all supported array sizes" in {
-      for (coreCount <- FlowSZMulticorePlan.PlannedCoreCounts) {
+      for (coreCount <- FlowSZMulticorePlan.SupportedCoreCounts) {
         val tileCount = FlowSZMulticorePlan.tileCount(coreCount)
         tileCount shouldBe ((coreCount + 3) / 4)
         val tileSizes = (0 until tileCount).map { tileIndex =>

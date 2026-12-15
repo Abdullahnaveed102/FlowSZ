@@ -14,12 +14,12 @@ import flowsz.core.{
 /** Supported core-array sizes and physical grouping. */
 object FlowSZMulticorePlan {
   final val TileSize = 4
-  final val PlannedCoreCounts = Vector(2, 4, 8)
+  final val SupportedCoreCounts = Vector(2, 4, 8)
 
   def validateCoreCount(coreCount: Int): Unit =
     require(
-      PlannedCoreCounts.contains(coreCount),
-      s"coreCount must be one of ${PlannedCoreCounts.mkString(", ")}"
+      SupportedCoreCounts.contains(coreCount),
+      s"coreCount must be one of ${SupportedCoreCounts.mkString(", ")}"
     )
 
   def tileCount(coreCount: Int): Int = {
@@ -33,14 +33,8 @@ object FlowSZMulticorePlan {
   }
 }
 
-/**
-  * A fully sharded array boundary.
-  *
-  * FSZ frame length and output capacity are per-frame properties, so each
-  * core deliberately retains its own configuration, input, write, result,
-  * abort, and busy channels.  A stalled consumer can therefore backpressure
-  * only its own compressor.  No output arbiter or array-wide ready reduction
-  * is present in the steady-state datapath.
+/** Each core has independent control and data ports. Backpressure on one
+  * output stalls only the core that drives it.
   */
 class FlowSZCoreArrayIO(
     val p: FlowSZParams,
@@ -86,12 +80,7 @@ private[multicore] final class FlowSZCoreTile(
   }
 }
 
-/**
-  * Functional multicore endpoint built from the FlowSZ core.
-  *
-  * The four-core hierarchy is a placement unit, not another compression
-  * level.  It does not alter the FSZ2 stream produced by any core.
-  */
+/** Group up to four cores for placement. Each produces its own FSZ2 stream. */
 final class FlowSZCoreArray(
     val coreCount: Int,
     val p: FlowSZParams = FlowSZParams()

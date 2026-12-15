@@ -2,18 +2,13 @@ package flowsz.core
 
 import chisel3._
 import chisel3.util._
-import flowsz.core.ErrorCode
 
 private[core] object FlowSZFrameState extends ChiselEnum {
   val idle, startWriter, run, terminating, result = Value
 }
 
-/**
-  * Final single-core FlowSZ architecture.
-  *
-  * Sixteen lanes share one frame controller, predictor history, block
-  * analyzer, record packer, and addressed writer.  This is lane parallelism
-  * inside one compressor core, not multicore replication.
+/** One streaming compressor. The input lanes share a frame controller,
+  * predictor history, block analyzer, record packer and addressed writer.
   */
 class FlowSZCore(val p: FlowSZParams = FlowSZParams())
     extends Module {
@@ -34,9 +29,7 @@ class FlowSZCore(val p: FlowSZParams = FlowSZParams())
   private val numTilesReg = Reg(UInt(25.W))
   private val stepExponentOffsetReg = Reg(UInt(9.W))
 
-  // Register the frame-level soft clear before it fans out through all lane
-  // pipelines and queues.  Keeping error/capacity logic off this high-fanout
-  // reset network is essential for physical timing closure.
+  // Register the clear signal to isolate the error checks from the reset tree.
   private val datapathClear = RegInit(true.B)
   private val analyzer = Module(new FlowSZBlockAnalyzer(p))
   private val packer = Module(new FlowSZRecordPacker(p))
@@ -72,12 +65,9 @@ class FlowSZCore(val p: FlowSZParams = FlowSZParams())
     )
   }
   private val chunkArbiter = Module(new Arbiter(new FlowSZWriteChunk(p), 2))
-  // The ordinary priority arbiter may change its choice while downstream is
-  // stalled if a higher-priority header arrives.  This registered commit
-  // boundary makes every externally visible Decoupled write immutable until
-  // transfer.  Two entries absorb the tile-header/record burst.  `pipe =
-  // false` is intentional: it prevents writer capacity/backpressure logic
-  // from reaching the input capture controls when the boundary is full.
+  // A header can take priority over a pending record. Queue the selected
+  // write so its data stays stable under backpressure. With pipe disabled,
+  // the writer's ready signal cannot propagate through a full queue.
   private val chunkBuffer = withReset(reset.asBool || datapathClear) {
     Module(new Queue(new FlowSZWriteChunk(p), 2, pipe = false, flow = false))
   }
@@ -126,10 +116,7 @@ class FlowSZCore(val p: FlowSZParams = FlowSZParams())
   private val countWidth = math.max(1, log2Ceil(p.inputLanes + 1))
   private val laneShift = log2Ceil(p.inputLanes)
   private val beatsBeforeLastWidth = 32 - laneShift
-  // Precompute the only partial-beat contract at configuration time.  During
-  // streaming, a compact beat counter selects either the full-lane contract
-  // or that final contract; no 32-bit sample subtract and prefix-mask decoder
-  // remains on every input transfer.
+  // Only the final beat can be partial. Compute its lane mask once per frame.
   private val beatsBeforeLastReg =
     RegInit(0.U(beatsBeforeLastWidth.W))
   private val finalLaneCountReg = RegInit(0.U(countWidth.W))
@@ -138,9 +125,7 @@ class FlowSZCore(val p: FlowSZParams = FlowSZParams())
   private val expectedKeepReg = RegInit(0.U(p.inputLanes.W))
   private val expectedLastReg = RegInit(false.B)
   private val needRealInputReg = RegInit(false.B)
-  // Input-contract checks inspect all 16 lanes.  Capture their result at the
-  // ingress boundary so raw source data cannot fan directly into the frame
-  // controller, result muxes, and wide datapath clears in the same cycle.
+  // Register input errors before they reach the frame controller.
   private val inputFaultValid = RegInit(false.B)
   private val inputFaultCode =
     RegInit(ErrorCode.None.U(ErrorCode.Width.W))
@@ -174,8 +159,7 @@ class FlowSZCore(val p: FlowSZParams = FlowSZParams())
   analysisQueue.io.enq.bits.row := inputRow
   analysisQueue.io.enq.bits.tile := captureTile
   analysisQueue.io.enq.bits.lastFrameTile := captureLastTileReg
-  // Register the wide 16-lane finite check in the queue payload.  A contract
-  // mismatch retains priority when a malformed beat is also non-finite.
+  // Report an invalid lane mask or last flag before a nonfinite input.
   analysisQueue.io.enq.bits.nonFinite :=
     sourceNonFinite && !inputMismatch
 
@@ -226,9 +210,8 @@ class FlowSZCore(val p: FlowSZParams = FlowSZParams())
   private val resultError = RegInit(ErrorCode.None.U(ErrorCode.Width.W))
   private val resultCompressedBytes = RegInit(0.U(64.W))
 
-  // Profiling is deliberately one cycle behind the functional handshakes.
-  // This keeps wide keep/popcount and queue-ready logic out of the counter
-  // enables while preserving exact event totals before frame completion.
+  // Delay counter updates by one cycle to keep population counts off the
+  // handshake path. The totals settle before the frame result is available.
   private val sampleEventValid = RegNext(sampleFire, false.B)
   private val sampleEventValues = RegEnable(
     PopCount(analyzer.io.in.bits.realMask),

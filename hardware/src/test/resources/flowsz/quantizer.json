@@ -1,0 +1,469 @@
+[
+  {
+    "bound_bits": "0x3f000000",
+    "step_exponent": 0,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": 0},
+      {"value_bits": "0x80000000", "expected": 0},
+      {"value_bits": "0x00000001", "expected": 0},
+      {"value_bits": "0x80000001", "expected": 0},
+      {"value_bits": "0x007fffff", "expected": 0},
+      {"value_bits": "0x807fffff", "expected": 0},
+      {"value_bits": "0x00800000", "expected": 0},
+      {"value_bits": "0x80800000", "expected": 0},
+      {"value_bits": "0x3effffff", "expected": 0},
+      {"value_bits": "0x3f000000", "expected": 0},
+      {"value_bits": "0x3f000001", "expected": 1},
+      {"value_bits": "0xbeffffff", "expected": 0},
+      {"value_bits": "0xbf000000", "expected": 0},
+      {"value_bits": "0xbf000001", "expected": -1},
+      {"value_bits": "0x3fc00000", "expected": 2},
+      {"value_bits": "0xbfc00000", "expected": -2},
+      {"value_bits": "0x40200000", "expected": 2},
+      {"value_bits": "0xc0200000", "expected": -2},
+      {"value_bits": "0x7f7fffff", "expected": "reject"},
+      {"value_bits": "0xff7fffff", "expected": "reject"},
+      {"value_bits": "0x4effffff", "expected": 2147483520},
+      {"value_bits": "0x4f000000", "expected": "reject"},
+      {"value_bits": "0xceffffff", "expected": -2147483520},
+      {"value_bits": "0xcf000000", "expected": -2147483648},
+      {"value_bits": "0x4b800000", "expected": 16777216},
+      {"value_bits": "0xcb800000", "expected": -16777216}
+    ]
+  },
+  {
+    "bound_bits": "0x001fffff",
+    "step_exponent": -128,
+    "cases": [
+      {"value_bits": "0x80a00000", "expected": "reject"},
+      {"value_bits": "0x80600000", "expected": "reject"},
+      {"value_bits": "0x80200000", "expected": "reject"},
+      {"value_bits": "0x00200000", "expected": "reject"},
+      {"value_bits": "0x00600000", "expected": "reject"},
+      {"value_bits": "0x00a00000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x00200000",
+    "step_exponent": -127,
+    "cases": [
+      {"value_bits": "0x80a00000", "expected": -2},
+      {"value_bits": "0x80600000", "expected": -2},
+      {"value_bits": "0x80200000", "expected": 0},
+      {"value_bits": "0x00200000", "expected": 0},
+      {"value_bits": "0x00600000", "expected": 2},
+      {"value_bits": "0x00a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x00200001",
+    "step_exponent": -127,
+    "cases": [
+      {"value_bits": "0x80a00000", "expected": -2},
+      {"value_bits": "0x80600000", "expected": -2},
+      {"value_bits": "0x80200000", "expected": 0},
+      {"value_bits": "0x00200000", "expected": 0},
+      {"value_bits": "0x00600000", "expected": 2},
+      {"value_bits": "0x00a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x007fffff",
+    "step_exponent": -126,
+    "cases": [
+      {"value_bits": "0x81a00000", "expected": -5},
+      {"value_bits": "0x81400000", "expected": -3},
+      {"value_bits": "0x80800000", "expected": -1},
+      {"value_bits": "0x00800000", "expected": 1},
+      {"value_bits": "0x01400000", "expected": 3},
+      {"value_bits": "0x01a00000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x00800000",
+    "step_exponent": -125,
+    "cases": [
+      {"value_bits": "0x81a00000", "expected": -2},
+      {"value_bits": "0x81400000", "expected": -2},
+      {"value_bits": "0x80800000", "expected": 0},
+      {"value_bits": "0x00800000", "expected": 0},
+      {"value_bits": "0x01400000", "expected": 2},
+      {"value_bits": "0x01a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x00800001",
+    "step_exponent": -125,
+    "cases": [
+      {"value_bits": "0x81a00000", "expected": -2},
+      {"value_bits": "0x81400000", "expected": -2},
+      {"value_bits": "0x80800000", "expected": 0},
+      {"value_bits": "0x00800000", "expected": 0},
+      {"value_bits": "0x01400000", "expected": 2},
+      {"value_bits": "0x01a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x0d7fffff",
+    "step_exponent": -100,
+    "cases": [
+      {"value_bits": "0x8ea00000", "expected": -5},
+      {"value_bits": "0x8e400000", "expected": -3},
+      {"value_bits": "0x8d800000", "expected": -1},
+      {"value_bits": "0x0d800000", "expected": 1},
+      {"value_bits": "0x0e400000", "expected": 3},
+      {"value_bits": "0x0ea00000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x0d800000",
+    "step_exponent": -99,
+    "cases": [
+      {"value_bits": "0x8ea00000", "expected": -2},
+      {"value_bits": "0x8e400000", "expected": -2},
+      {"value_bits": "0x8d800000", "expected": 0},
+      {"value_bits": "0x0d800000", "expected": 0},
+      {"value_bits": "0x0e400000", "expected": 2},
+      {"value_bits": "0x0ea00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x0d800001",
+    "step_exponent": -99,
+    "cases": [
+      {"value_bits": "0x8ea00000", "expected": -2},
+      {"value_bits": "0x8e400000", "expected": -2},
+      {"value_bits": "0x8d800000", "expected": 0},
+      {"value_bits": "0x0d800000", "expected": 0},
+      {"value_bits": "0x0e400000", "expected": 2},
+      {"value_bits": "0x0ea00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x337fffff",
+    "step_exponent": -24,
+    "cases": [
+      {"value_bits": "0xb4a00000", "expected": -5},
+      {"value_bits": "0xb4400000", "expected": -3},
+      {"value_bits": "0xb3800000", "expected": -1},
+      {"value_bits": "0x33800000", "expected": 1},
+      {"value_bits": "0x34400000", "expected": 3},
+      {"value_bits": "0x34a00000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x33800000",
+    "step_exponent": -23,
+    "cases": [
+      {"value_bits": "0xb4a00000", "expected": -2},
+      {"value_bits": "0xb4400000", "expected": -2},
+      {"value_bits": "0xb3800000", "expected": 0},
+      {"value_bits": "0x33800000", "expected": 0},
+      {"value_bits": "0x34400000", "expected": 2},
+      {"value_bits": "0x34a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x33800001",
+    "step_exponent": -23,
+    "cases": [
+      {"value_bits": "0xb4a00000", "expected": -2},
+      {"value_bits": "0xb4400000", "expected": -2},
+      {"value_bits": "0xb3800000", "expected": 0},
+      {"value_bits": "0x33800000", "expected": 0},
+      {"value_bits": "0x34400000", "expected": 2},
+      {"value_bits": "0x34a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x3effffff",
+    "step_exponent": -1,
+    "cases": [
+      {"value_bits": "0xc0200000", "expected": -5},
+      {"value_bits": "0xbfc00000", "expected": -3},
+      {"value_bits": "0xbf000000", "expected": -1},
+      {"value_bits": "0x3f000000", "expected": 1},
+      {"value_bits": "0x3fc00000", "expected": 3},
+      {"value_bits": "0x40200000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x3f000000",
+    "step_exponent": 0,
+    "cases": [
+      {"value_bits": "0xc0200000", "expected": -2},
+      {"value_bits": "0xbfc00000", "expected": -2},
+      {"value_bits": "0xbf000000", "expected": 0},
+      {"value_bits": "0x3f000000", "expected": 0},
+      {"value_bits": "0x3fc00000", "expected": 2},
+      {"value_bits": "0x40200000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x3f000001",
+    "step_exponent": 0,
+    "cases": [
+      {"value_bits": "0xc0200000", "expected": -2},
+      {"value_bits": "0xbfc00000", "expected": -2},
+      {"value_bits": "0xbf000000", "expected": 0},
+      {"value_bits": "0x3f000000", "expected": 0},
+      {"value_bits": "0x3fc00000", "expected": 2},
+      {"value_bits": "0x40200000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x3f7fffff",
+    "step_exponent": 0,
+    "cases": [
+      {"value_bits": "0xc0a00000", "expected": -5},
+      {"value_bits": "0xc0400000", "expected": -3},
+      {"value_bits": "0xbf800000", "expected": -1},
+      {"value_bits": "0x3f800000", "expected": 1},
+      {"value_bits": "0x40400000", "expected": 3},
+      {"value_bits": "0x40a00000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x3f800000",
+    "step_exponent": 1,
+    "cases": [
+      {"value_bits": "0xc0a00000", "expected": -2},
+      {"value_bits": "0xc0400000", "expected": -2},
+      {"value_bits": "0xbf800000", "expected": 0},
+      {"value_bits": "0x3f800000", "expected": 0},
+      {"value_bits": "0x40400000", "expected": 2},
+      {"value_bits": "0x40a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x3f800001",
+    "step_exponent": 1,
+    "cases": [
+      {"value_bits": "0xc0a00000", "expected": -2},
+      {"value_bits": "0xc0400000", "expected": -2},
+      {"value_bits": "0xbf800000", "expected": 0},
+      {"value_bits": "0x3f800000", "expected": 0},
+      {"value_bits": "0x40400000", "expected": 2},
+      {"value_bits": "0x40a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x447fffff",
+    "step_exponent": 10,
+    "cases": [
+      {"value_bits": "0xc5a00000", "expected": -5},
+      {"value_bits": "0xc5400000", "expected": -3},
+      {"value_bits": "0xc4800000", "expected": -1},
+      {"value_bits": "0x44800000", "expected": 1},
+      {"value_bits": "0x45400000", "expected": 3},
+      {"value_bits": "0x45a00000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x44800000",
+    "step_exponent": 11,
+    "cases": [
+      {"value_bits": "0xc5a00000", "expected": -2},
+      {"value_bits": "0xc5400000", "expected": -2},
+      {"value_bits": "0xc4800000", "expected": 0},
+      {"value_bits": "0x44800000", "expected": 0},
+      {"value_bits": "0x45400000", "expected": 2},
+      {"value_bits": "0x45a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x44800001",
+    "step_exponent": 11,
+    "cases": [
+      {"value_bits": "0xc5a00000", "expected": -2},
+      {"value_bits": "0xc5400000", "expected": -2},
+      {"value_bits": "0xc4800000", "expected": 0},
+      {"value_bits": "0x44800000", "expected": 0},
+      {"value_bits": "0x45400000", "expected": 2},
+      {"value_bits": "0x45a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x717fffff",
+    "step_exponent": 100,
+    "cases": [
+      {"value_bits": "0xf2a00000", "expected": -5},
+      {"value_bits": "0xf2400000", "expected": -3},
+      {"value_bits": "0xf1800000", "expected": -1},
+      {"value_bits": "0x71800000", "expected": 1},
+      {"value_bits": "0x72400000", "expected": 3},
+      {"value_bits": "0x72a00000", "expected": 5}
+    ]
+  },
+  {
+    "bound_bits": "0x71800000",
+    "step_exponent": 101,
+    "cases": [
+      {"value_bits": "0xf2a00000", "expected": -2},
+      {"value_bits": "0xf2400000", "expected": -2},
+      {"value_bits": "0xf1800000", "expected": 0},
+      {"value_bits": "0x71800000", "expected": 0},
+      {"value_bits": "0x72400000", "expected": 2},
+      {"value_bits": "0x72a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x71800001",
+    "step_exponent": 101,
+    "cases": [
+      {"value_bits": "0xf2a00000", "expected": -2},
+      {"value_bits": "0xf2400000", "expected": -2},
+      {"value_bits": "0xf1800000", "expected": 0},
+      {"value_bits": "0x71800000", "expected": 0},
+      {"value_bits": "0x72400000", "expected": 2},
+      {"value_bits": "0x72a00000", "expected": 2}
+    ]
+  },
+  {
+    "bound_bits": "0x7e7fffff",
+    "step_exponent": 126,
+    "cases": [
+      {"value_bits": "0xff400000", "expected": -3},
+      {"value_bits": "0xfe800000", "expected": -1},
+      {"value_bits": "0x7e800000", "expected": 1},
+      {"value_bits": "0x7f400000", "expected": 3}
+    ]
+  },
+  {
+    "bound_bits": "0x7e800000",
+    "step_exponent": 127,
+    "cases": [
+      {"value_bits": "0xff400000", "expected": "reject"},
+      {"value_bits": "0xfe800000", "expected": 0},
+      {"value_bits": "0x7e800000", "expected": 0},
+      {"value_bits": "0x7f400000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x7e800001",
+    "step_exponent": 127,
+    "cases": [
+      {"value_bits": "0xff400000", "expected": "reject"},
+      {"value_bits": "0xfe800000", "expected": 0},
+      {"value_bits": "0x7e800000", "expected": 0},
+      {"value_bits": "0x7f400000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x00000001",
+    "step_exponent": -148,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"},
+      {"value_bits": "0x00000001", "expected": "reject"},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x001fffff",
+    "step_exponent": -128,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"},
+      {"value_bits": "0x00000001", "expected": "reject"},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x00200000",
+    "step_exponent": -127,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": 0},
+      {"value_bits": "0x00000001", "expected": 0},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x00300000",
+    "step_exponent": -127,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": 0},
+      {"value_bits": "0x00000001", "expected": 0},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x00800000",
+    "step_exponent": -125,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": 0},
+      {"value_bits": "0x00000001", "expected": 0},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x7effffff",
+    "step_exponent": 127,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": 0},
+      {"value_bits": "0x00000001", "expected": 0},
+      {"value_bits": "0x3f800000", "expected": 0},
+      {"value_bits": "0xbf800000", "expected": 0}
+    ]
+  },
+  {
+    "bound_bits": "0x7f000000",
+    "step_exponent": 128,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"},
+      {"value_bits": "0x00000001", "expected": "reject"},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x7f7fffff",
+    "step_exponent": 128,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"},
+      {"value_bits": "0x00000001", "expected": "reject"},
+      {"value_bits": "0x3f800000", "expected": "reject"},
+      {"value_bits": "0xbf800000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x3f000000",
+    "step_exponent": 0,
+    "cases": [
+      {"value_bits": "0x7f800000", "expected": "reject"},
+      {"value_bits": "0xff800000", "expected": "reject"},
+      {"value_bits": "0x7fc00001", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x00000000",
+    "step_exponent": null,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0xbf000000",
+    "step_exponent": null,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x7f800000",
+    "step_exponent": null,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"}
+    ]
+  },
+  {
+    "bound_bits": "0x7fc00001",
+    "step_exponent": null,
+    "cases": [
+      {"value_bits": "0x00000000", "expected": "reject"}
+    ]
+  }
+]

@@ -1,19 +1,7 @@
 package flowsz.testutil
 
-/** Independent, test-only parser and decoder for the final FlowSZ stream.
-  *
-  * This code deliberately has no dependency on the production FlowSZ
-  * implementation or on the Python reference model.  It is the scoreboard
-  * used to check addressed output writes after they have been materialized
-  * into a contiguous byte stream.
-  *
-  * FlowSZ has a 24-byte little-endian frame header followed by tile-major records.
-  * Each 256-value tile starts with eight rate/mode bytes, may carry a signed
-  * integer anchor, and then carries its eight sign/bit-plane records in block
-  * order.  Predictor and anchor arithmetic is modulo 2^32.  The production
-  * hardware emits only strictly certified power-of-two streams and rejects an
-  * unsupported q/reconstruction domain transactionally; it never emits the
-  * reserved raw-tile mode.
+/** Independently decode the bytes collected from addressed output writes.
+  * The test decoder shares no encoding logic with the Chisel or Python code.
   */
 object StreamDecoder {
   final val Magic = 0x325a5346
@@ -28,7 +16,7 @@ object StreamDecoder {
   final val PerBlockModeFlag = 1
   final val PowerOfTwoQuantizerFlag = 1 << 3
   final val StrictBoundFlag = 1 << 4
-  final val FinalFlags =
+  final val FrameFlags =
     PerBlockModeFlag | PowerOfTwoQuantizerFlag | StrictBoundFlag
 
   private final val RateMask = 0x1f
@@ -103,7 +91,7 @@ object StreamDecoder {
     require(nUnsigned > 0L, "FlowSZ frame length must be positive")
     require(
       nUnsigned <= Int.MaxValue.toLong,
-      s"test oracle cannot materialize $nUnsigned output values"
+      s"test decoder cannot allocate space for $nUnsigned output values"
     )
     val nElements = nUnsigned.toInt
     val errorBoundBits = readLe32(stream, 12)
@@ -123,7 +111,7 @@ object StreamDecoder {
     val numTiles = numTilesUnsigned.toInt
     val flags = readLe32(stream, 20)
     require(
-      flags == FinalFlags,
+      flags == FrameFlags,
       f"unsupported FlowSZ global flags 0x$flags%08x"
     )
 
@@ -145,7 +133,7 @@ object StreamDecoder {
           f"tile $tile block ${index + 1} sets reserved bits: 0x$value%02x"
         )
       }
-      require(!raw, s"tile $tile uses raw-tile mode, which hardware FlowSZ does not emit")
+      require(!raw, s"tile $tile sets reserved descriptor bit 5")
 
       val blocks = headerBytes.map { value =>
         BlockHeader(

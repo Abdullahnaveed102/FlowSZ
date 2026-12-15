@@ -12,6 +12,7 @@ _INT32_MIN = -(1 << 31)
 _INT32_MAX = (1 << 31) - 1
 _UINT32_MASK = (1 << 32) - 1
 
+
 def float32(value: float) -> float:
     """Round *value* to IEEE-754 binary32 using round-to-nearest-even."""
 
@@ -27,6 +28,7 @@ def _fmul(a: float, b: float) -> float:
 
 def _float32_from_bits(bits: int) -> float:
     return struct.unpack("<f", struct.pack("<I", bits & _UINT32_MASK))[0]
+
 
 def _finite_float32_parts(value: float) -> Tuple[int, int, bool]:
     """Return signed significand, power-of-two exponent, and sign bit."""
@@ -47,6 +49,7 @@ def _finite_float32_parts(value: float) -> Tuple[int, int, bool]:
         significand = -significand
     return significand, exponent, negative
 
+
 def _round_shift_ties_even(value: int, shift: int) -> int:
     """Round a nonnegative integer right by *shift* bits, ties to even."""
 
@@ -58,6 +61,7 @@ def _round_shift_ties_even(value: int, shift: int) -> int:
     if remainder > halfway or (remainder == halfway and quotient & 1):
         quotient += 1
     return quotient
+
 
 def _round_exact_binary32(value: int, exponent: int) -> float:
     """Round the exact number ``value * 2**exponent`` to binary32."""
@@ -78,7 +82,7 @@ def _round_exact_binary32(value: int, exponent: int) -> float:
             return _float32_from_bits(sign_bit)
         if significand < (1 << 23):
             return _float32_from_bits(sign_bit | significand)
-        # Rounding a largest subnormal can produce the smallest normal.
+        # Rounding can carry a subnormal result into the smallest normal value.
         if significand == (1 << 23):
             return _float32_from_bits(sign_bit | (1 << 23))
         raise AssertionError("subnormal rounding produced an impossible significand")
@@ -94,6 +98,7 @@ def _round_exact_binary32(value: int, exponent: int) -> float:
     exponent_field = rounded_exponent + 127
     fraction = significand & 0x7FFFFF
     return _float32_from_bits(sign_bit | (exponent_field << 23) | fraction)
+
 
 def _fmadd(a: float, b: float, c: float) -> float:
     """Compute binary32 fused multiply-add with one nearest-even rounding.
@@ -114,20 +119,23 @@ def _fmadd(a: float, b: float, c: float) -> float:
     )
     if exact_sum == 0:
         product_negative = a_negative ^ b_negative
-        # Under round-to-nearest, an exact cancellation is +0.  The sole -0
-        # case is adding two negative zero terms.
+        # Only two negative zero terms produce negative zero here.
         if product == 0 and c_significand == 0 and product_negative and c_negative:
             return _float32_from_bits(0x80000000)
         return 0.0
     return _round_exact_binary32(exact_sum, common_exponent)
 
+
 def _i32(value: int) -> int:
     value &= _UINT32_MASK
     return value if value <= _INT32_MAX else value - (1 << 32)
 
+
 def _abs_i32(value: int) -> int:
-    # CUDA integer arithmetic wraps for the INT_MIN corner used here.
-    return _i32(-value) if value < 0 else value
+    # A 31-bit magnitude cannot represent the most negative signed integer.
+    if value == _INT32_MIN:
+        raise ValueError("residual magnitude exceeds 31 bits")
+    return abs(value)
 
 
 def _checked_error_bound(abs_error_bound: float) -> float:
@@ -136,16 +144,18 @@ def _checked_error_bound(abs_error_bound: float) -> float:
         raise ValueError("absolute error bound must be a finite positive float32")
     return eb
 
+
 def _block_rate(residuals: Sequence[int]) -> int:
     maximum = 0
     for residual in residuals:
         magnitude = _abs_i32(residual)
-        maximum = maximum if maximum > magnitude else magnitude
-    rate = (maximum & _UINT32_MASK).bit_length()
-    return min(rate, RATE_MASK)
+        maximum = max(maximum, magnitude)
+    return maximum.bit_length()
+
 
 def _block_cost(rate: int) -> int:
     return 0 if rate == 0 else 4 + 4 * rate
+
 
 def _encode_residual_block(residuals: Sequence[int], rate: int) -> bytes:
     if len(residuals) != BLOCK_SIZE:
@@ -169,6 +179,7 @@ def _encode_residual_block(residuals: Sequence[int], rate: int) -> bytes:
                 packed |= ((magnitudes[element] >> bit) & 1) << (7 - within_group)
             encoded.append(packed)
     return bytes(encoded)
+
 
 def _decode_residual_block(encoded: bytes, rate: int) -> List[int]:
     if rate == 0:

@@ -3,59 +3,66 @@ package flowsz.core
 import chisel3._
 import chiseltest._
 import chiseltest.simulator.{VerilatorBackendAnnotation, VerilatorFlags}
+import org.json4s.{JInt, JNull, JString}
+import org.json4s.native.JsonMethods.parse
 import org.scalatest.freespec.AnyFreeSpec
 import org.scalatest.matchers.should.Matchers
 
-import java.nio.file.{Files, Path, Paths}
-import scala.jdk.CollectionConverters._
+import scala.io.Source
+import scala.util.Using
+
+private object FlowSZPowerOfTwoQuantizerSpec {
+  final case class QuantizerCase(
+      tag: Int,
+      valueBits: BigInt,
+      stepExponent: Int,
+      expected: Option[BigInt]
+  ) {
+    val stepExponentOffset: Int = stepExponent + 149
+  }
+}
 
 final class FlowSZPowerOfTwoQuantizerSpec
     extends AnyFreeSpec
     with ChiselScalatestTester
     with Matchers {
-
-  private final case class VectorRow(
-      index: Int,
-      name: String,
-      valueBits: BigInt,
-      stepExponent: Int,
-      accepted: Boolean,
-      q: Option[BigInt]
-  ) {
-    val stepExponentOffset: Int = stepExponent + 149
-  }
+  import FlowSZPowerOfTwoQuantizerSpec.QuantizerCase
 
   private val verilator = Seq(
     VerilatorBackendAnnotation,
     VerilatorFlags(Seq("--output-split", "0"))
   )
 
-  private def unsignedHex(text: String): BigInt =
-    BigInt(text.stripPrefix("0x"), 16)
-
-  private def vectorPath: Path = Paths.get("src", "test", "resources", "flowsz", "quantizer.csv")
-
-  private lazy val vectors: Vector[VectorRow] =
-    Files
-      .readAllLines(vectorPath)
-      .asScala
-      .drop(1)
-      .map(_.split(",", -1).toVector)
-      // Invalid-bound rows have no effective/step exponent and are checked at
-      // the frame-controller boundary instead of the quantizer-lane boundary.
-      .filter(fields => fields(7).nonEmpty)
-      .map { fields =>
-        val accepted = fields(8) == "accept"
-        VectorRow(
-          index = fields(0).toInt,
-          name = fields(1),
-          valueBits = unsignedHex(fields(3)),
-          stepExponent = fields(7).toInt,
-          accepted = accepted,
-          q = if (accepted) Some(BigInt(fields(9))) else None
-        )
+  private lazy val vectors: Vector[QuantizerCase] = {
+    val groups = Using.resource(Source.fromResource("flowsz/quantizer.json")) {
+      source => parse(source.mkString).children
+    }
+    val cases = Vector.newBuilder[QuantizerCase]
+    var tag = 0
+    for (group <- groups) {
+      (group \ "step_exponent") match {
+        // The frame controller rejects invalid bounds before the lane runs.
+        case JNull =>
+        case JInt(exponent) =>
+          for (sample <- (group \ "cases").children) {
+            val bits = (sample \ "value_bits") match {
+              case JString(hex) => BigInt(hex.stripPrefix("0x"), 16)
+              case other => fail(s"invalid binary32 input bits: $other")
+            }
+            val expected = (sample \ "expected") match {
+              case JInt(value) => Some(value)
+              case JString("reject") => None
+              case other => fail(s"invalid quantizer expectation: $other")
+            }
+            cases += QuantizerCase(tag, bits, exponent.toInt, expected)
+            tag += 1
+          }
+        case other => fail(s"invalid step exponent: $other")
       }
-      .toVector
+    }
+    require(tag > 0 && tag <= 512, "quantizer cases must fit in nine-bit tags")
+    cases.result()
+  }
 
   private def initialize(
       dut: FlowSZPowerOfTwoQuantizerPipeline
@@ -72,17 +79,17 @@ final class FlowSZPowerOfTwoQuantizerSpec
 
   private def expectOutput(
       dut: FlowSZPowerOfTwoQuantizerPipeline,
-      row: VectorRow
+      row: QuantizerCase
   ): Unit = {
-    withClue(s"vector ${row.index} ${row.name}: ") {
-      dut.io.out.bits.tag.expect(row.index.U)
-      dut.io.out.bits.invalid.expect((!row.accepted).B)
-      row.q.foreach(expected => dut.io.out.bits.q.expect(expected.S(32.W)))
+    withClue(s"input 0x${row.valueBits.toString(16)}, step 2^${row.stepExponent}: ") {
+      dut.io.out.bits.tag.expect(row.tag.U)
+      dut.io.out.bits.invalid.expect((row.expected.isEmpty).B)
+      row.expected.foreach(expected => dut.io.out.bits.q.expect(expected.S(32.W)))
     }
   }
 
-  "The clean-nearest power-of-two quantizer" - {
-    "matches every applicable finalized directed vector at one request per cycle" in {
+  "The power-of-two quantizer" - {
+    "matches the reference vectors at one request per cycle" in {
       test(new FlowSZPowerOfTwoQuantizerPipeline(tagWidth = 9))
         .withAnnotations(verilator) { dut =>
           dut.clock.setTimeout(0)
@@ -101,7 +108,7 @@ final class FlowSZPowerOfTwoQuantizerSpec
               dut.io.in.bits.value.poke(row.valueBits.U)
               dut.io.in.bits.stepExponentOffset
                 .poke(row.stepExponentOffset.U)
-              dut.io.in.bits.tag.poke(row.index.U)
+              dut.io.in.bits.tag.poke(row.tag.U)
             } else {
               dut.io.in.valid.poke(false.B)
             }
@@ -128,7 +135,7 @@ final class FlowSZPowerOfTwoQuantizerSpec
     }
 
     "holds results stable through backpressure without loss or reordering" in {
-      val selected = vectors.filter(row => row.index % 5 == 0 || !row.accepted)
+      val selected = vectors.filter(row => row.tag % 5 == 0 || row.expected.isEmpty)
       test(new FlowSZPowerOfTwoQuantizerPipeline(tagWidth = 9))
         .withAnnotations(verilator) { dut =>
           dut.clock.setTimeout(0)
@@ -149,7 +156,7 @@ final class FlowSZPowerOfTwoQuantizerSpec
               dut.io.in.bits.value.poke(row.valueBits.U)
               dut.io.in.bits.stepExponentOffset
                 .poke(row.stepExponentOffset.U)
-              dut.io.in.bits.tag.poke(row.index.U)
+              dut.io.in.bits.tag.poke(row.tag.U)
             } else {
               dut.io.in.valid.poke(false.B)
             }

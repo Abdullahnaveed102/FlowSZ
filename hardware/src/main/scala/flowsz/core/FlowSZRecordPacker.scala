@@ -3,11 +3,9 @@ package flowsz.core
 import chisel3._
 import chisel3.util._
 
-/**
-  * Converts one selected 32-value residual block into one complete FSZ2
-  * record.  Magnitude/sign formation is registered before the 31 independent
-  * bit-plane transposes, so the block analyzer never sees the wide writer's
-  * combinational fanout.
+/** Register the signs and magnitudes of 32 residuals before transposing them
+  * into bit planes. The write mask selects the sign word and the required
+  * magnitude planes, starting with the least significant plane.
   */
 class FlowSZRecordPacker(val p: FlowSZParams = FlowSZParams())
     extends Module {

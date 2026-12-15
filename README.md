@@ -1,55 +1,42 @@
 # FlowSZ
 
-FlowSZ is an FSZ-inspired streaming FPGA compressor for error-bounded scientific
-binary32 data. A sixteen-lane core combines power-of-two quantization, integer
-anchors, block-local prediction, and parallel packing. The Alveo U280 integration
-supports **1, 2, 4, and 8 complete compute units**, each with private HBM paths.
-
-![FlowSZ architecture](docs/assets/architecture.png)
+FlowSZ is a streaming FPGA compressor for single-precision (IEEE 754 binary32)
+scientific data. For every successfully encoded frame, the absolute error
+of each reconstructed value stays within the user-specified bound.
 
 ## Quick start
 
-Python 3.10+ and a C++17 compiler are sufficient for the reference example and
-software checks. No FPGA or third-party Python packages are required.
+From the repository root, run the [Python example](software/examples/roundtrip.py)
+to compress a sine wave, decode it and check all 1,025 values. You need GNU
+Make and Python 3.10 or later. The example uses only the standard library.
 
 ```bash
 make example
-make test
 ```
 
-To use the reference codec from the command line:
+The example produces a 580-byte frame. The maximum absolute error is about
+0.00781, below the requested bound of 0.01.
 
-```bash
-python3 -m pip install ./software
-flowsz compress input.f32 output.fsz2 --bound 0.001
-flowsz decompress output.fsz2 reconstructed.f32
-```
+## Repository guide
 
-Files contain little-endian binary32 values; `--bound` is an absolute error bound.
-The Python encoder is a correctness reference, not a throughput benchmark.
+| Directory | Contents | First command |
+| --- | --- | --- |
+| [hardware/](hardware/README.md) | [Verilog core](hardware/rtl/FlowSZCore.v), Chisel source and tests for one or more cores | `make hardware-test` |
+| [software/](software/README.md) | Python encoder and decoder, C++ verifier and [stream format](software/FORMAT.md) | `make test` |
+| [u280/](u280/README.md) | Alveo U280 kernel, memory interfaces, host programs and board configurations | `make sim` |
 
-## Hardware
+All three checks run from the repository root without an FPGA. Each guide
+lists the tools required for that check.
 
-```bash
-make hardware-test   # Chisel/Verilator regressions
-make rtl             # Generate the registered core RTL
-make sim             # U280 transport and complete-kernel simulation
-```
+## Architecture
 
-See [hardware](docs/hardware.md) for dependencies and core-array generation,
-[U280](docs/u280.md) for board builds and execution, and
-[evaluation](docs/evaluation.md) for datasets and reproduction.
+A core accepts up to 16 values per cycle. It quantizes the input and compares
+two predictors for each 32-value block. The packer encodes the residuals of
+the selected predictor and the writer places each record at its final address.
+After eight blocks, the writer fills in the reserved tile header. This lets
+the core process each input value once.
 
-## Layout
+![FlowSZ compression pipeline and the grouped reduction used to select a predictor](hardware/architecture.png)
 
-| Directory | Contents |
-|---|---|
-| `hardware/` | Chisel core, multicore arrays, generated RTL, and tests |
-| `software/` | Reference codec, C++ verification decoder, and examples |
-| `platforms/u280/` | HBM wrappers, host applications, and build scripts |
-| `evaluation/` | Experiment scripts, configurations, and recorded results |
-| `docs/` | Architecture, interface, format, and usage |
-
-The FPGA implements compression; decompression runs in software. Failed frames
-must be discarded and handled by the caller. The stream format is independent
-of the original GPU FSZ format; see [format](docs/format.md).
+FlowSZ builds on [FSZ](https://arxiv.org/abs/2607.15413) and uses a distinct
+stream format. See [acknowledgments and dependencies](THIRD_PARTY_NOTICES.md).

@@ -1,5 +1,0 @@
-frequency_mhz	resident_frames	resident_iterations	values_per_cycle	kernel_GBps	resident_GBps	resident_host_p50_us	resident_host_p95_us	resident_host_p99_us	transfer_inclusive_64frame_GBps	compression_ratio	correct
-100	256	1000	11.779	4.712	4.702	24082.025	24090.411	24095.883	3.096	3.888	PASS
-200	256	1000	11.757	9.406	9.373	12081.587	12095.270	12100.853	4.622	3.888	PASS
-300	256	1000	11.730	14.076	14.007	8084.309	8096.385	8102.148	5.507	3.888	PASS
-350	256	10000	11.700	16.380	16.280	6955.874	6964.790	6969.747	5.855	3.888	PASS

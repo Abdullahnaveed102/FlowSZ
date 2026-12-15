@@ -1,5 +1,6 @@
-import csv
-import math
+"""Check the Python codec and the independent C++ frame verifier."""
+
+import json
 from pathlib import Path
 import random
 import struct
@@ -9,18 +10,28 @@ import tempfile
 import unittest
 
 SOFTWARE = Path(__file__).resolve().parents[1]
-ROOT = SOFTWARE.parent
+FIXTURES = SOFTWARE.parent / "hardware/src/test/resources/flowsz"
 sys.path.insert(0, str(SOFTWARE))
-from flowsz import encode_stream, decode_stream
-from flowsz.codec import quantize_power2_nearest_integer
+
+from flowsz import decode_stream, encode_stream
+from flowsz.codec import CodecConfig, quantize_power2_nearest_integer
 
 
-def f32(x):
-    return struct.unpack("<f", struct.pack("<f", x))[0]
+def f32(value):
+    return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
-def from_bits(x):
-    return struct.unpack("<f", struct.pack("<I", int(x, 16)))[0]
+def from_bits(bits):
+    return struct.unpack("<f", struct.pack("<I", int(bits, 16)))[0]
+
+
+def malformed_frames(stream):
+    yield stream[:-1]
+    yield stream + b"x"
+    yield b"BAD!" + stream[4:]
+    yield stream[:20] + bytes(4) + stream[24:]
+    yield stream[:20] + struct.pack("<I", 0x1B) + stream[24:]
+    yield stream[:24] + bytes([stream[24] | 0x20]) + stream[25:]
 
 
 class CodecTests(unittest.TestCase):
@@ -31,57 +42,95 @@ class CodecTests(unittest.TestCase):
                 values = [f32(rng.uniform(-100, 100)) for _ in range(n)]
                 decoded = decode_stream(encode_stream(values, bound))
                 self.assertEqual(len(decoded), n)
-                self.assertLessEqual(max(abs(a-b) for a,b in zip(values, decoded)), f32(bound))
+                error = max(abs(a - b) for a, b in zip(values, decoded))
+                self.assertLessEqual(error, f32(bound))
 
     def test_directed_quantizer(self):
-        with (ROOT / "hardware/src/test/resources/flowsz/quantizer.csv").open() as file:
-            for row in csv.DictReader(file):
-                x, bound = from_bits(row["value_bits"]), from_bits(row["requested_eb_bits"])
-                with self.subTest(case=row["name"]):
-                    if row["status"] == "accept":
-                        self.assertEqual(quantize_power2_nearest_integer(x, bound), int(row["q_signed"]))
-                    else:
+        groups = json.loads((FIXTURES / "quantizer.json").read_text())
+        self.assertTrue(groups)
+        for group in groups:
+            bound = from_bits(group["bound_bits"])
+            for case in group["cases"]:
+                value = from_bits(case["value_bits"])
+                expected = case["expected"]
+                with self.subTest(value=case["value_bits"], bound=group["bound_bits"]):
+                    if expected == "reject":
                         with self.assertRaises(ValueError):
-                            quantize_power2_nearest_integer(x, bound)
+                            quantize_power2_nearest_integer(value, bound)
+                    else:
+                        result = quantize_power2_nearest_integer(value, bound)
+                        self.assertEqual(result, expected)
 
     def test_known_bytes(self):
-        fixture = ROOT / "hardware/src/test/resources/flowsz"
-        data = (fixture / "sample.input.f32").read_bytes()
-        self.assertEqual(encode_stream(struct.unpack("<512f", data), 0.125),
-                         (fixture / "sample.expected.fsz2").read_bytes())
-        zero = encode_stream([0.0], 0.5)
-        self.assertEqual(zero, struct.pack("<4sBBBBIfII", b"FSZ2",2,1,8,5,1,0.5,1,0x19)+bytes(8))
+        data = (FIXTURES / "sample.input.f32").read_bytes()
+        expected = (FIXTURES / "sample.expected.fsz2").read_bytes()
+        self.assertEqual(encode_stream(struct.unpack("<512f", data), 0.125), expected)
+        header = struct.pack("<4sBBBBIfII", b"FSZ2", 2, 1, 8, 5, 1, 0.5, 1, 0x19)
+        self.assertEqual(encode_stream([0.0], 0.5), header + bytes(8))
 
     def test_invalid_inputs(self):
-        for values, bound in (([],0.5), ([float("nan")],0.5), ([float("inf")],0.5),
-                              ([1.0],0), ([1.0],-1), ([1e30],1e-10)):
+        cases = (
+            ([], 0.5),
+            ([float("nan")], 0.5),
+            ([float("inf")], 0.5),
+            ([1.0], 0),
+            ([1.0], -1),
+            ([1e30], 1e-10),
+        )
+        for values, bound in cases:
             with self.subTest(values=values, bound=bound), self.assertRaises(ValueError):
-                encode_stream(values,bound)
+                encode_stream(values, bound)
 
     def test_malformed_streams(self):
-        original = encode_stream([1.,2.,3.],0.5)
-        cases = [original[:i] for i in range(len(original))]
-        cases += [original+b"x", b"BAD!"+original[4:], original[:20]+bytes(4)+original[24:]]
-        for data in cases:
-            with self.assertRaises(ValueError): decode_stream(data)
+        original = encode_stream([1.0, 2.0, 3.0], 0.5)
+        for size in range(len(original)):
+            with self.assertRaises(ValueError):
+                decode_stream(original[:size])
+        for data in malformed_frames(original):
+            with self.assertRaises(ValueError):
+                decode_stream(data)
+
+    def test_inexact_decoded_integer(self):
+        # The stored anchor 2^24 + 1 would round to 2^24 in binary32.
+        header = struct.pack("<4sBBBBIfII", b"FSZ2", 2, 1, 8, 5, 1, 0.5, 1, 0x19)
+        stream = header + struct.pack("<B7xi", 0x40, 2**24 + 1)
+        with self.assertRaisesRegex(ValueError, "not exactly representable"):
+            decode_stream(stream)
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.f32"
+            payload = Path(directory) / "payload.fsz2"
+            source.write_bytes(struct.pack("<f", 2**24))
+            payload.write_bytes(stream)
+            result = subprocess.run(
+                [SOFTWARE / "build/verify_frame", source, payload, "0x3f000000"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("not exactly representable", result.stderr)
 
     def test_cpp_verifier(self):
         verifier = SOFTWARE / "build/verify_frame"
-        self.assertTrue(verifier.exists(), "run software/build_decoder.sh first")
+        self.assertTrue(verifier.exists(), "build the verifier with make decoder")
         rng = random.Random(5)
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for n in (1,32,257,1025):
-                values = [f32(rng.uniform(-10,10)) for _ in range(n)]
-                source, payload = root / "input.f32", root / "payload.fsz2"
-                source.write_bytes(struct.pack(f"<{n}f",*values))
-                stream = encode_stream(values,0.125); payload.write_bytes(stream)
-                args = [str(verifier),str(source),str(payload),"0x3e000000"]
-                passed = subprocess.run(args,capture_output=True,text=True)
-                self.assertEqual(passed.returncode,0,passed.stdout+passed.stderr)
-                for bad in (stream[:-1],stream+b"x", b"BAD!"+stream[4:]):
-                    payload.write_bytes(bad)
-                    self.assertNotEqual(subprocess.run(args,capture_output=True).returncode,0)
+            source = Path(directory) / "input.f32"
+            payload = Path(directory) / "payload.fsz2"
+            args = [str(verifier), str(source), str(payload), "0x3e000000"]
+            for n in (1, 32, 257, 1025):
+                values = [f32(rng.uniform(-10, 10)) for _ in range(n)]
+                source.write_bytes(struct.pack(f"<{n}f", *values))
+                for per_block in (False, True):
+                    config = CodecConfig(per_block_modes=per_block)
+                    stream = encode_stream(values, 0.125, config)
+                    payload.write_bytes(stream)
+                    passed = subprocess.run(args, capture_output=True, text=True)
+                    self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
+                    for bad in malformed_frames(stream):
+                        payload.write_bytes(bad)
+                        failed = subprocess.run(args, capture_output=True)
+                        self.assertEqual(failed.returncode, 1)
 
 
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()

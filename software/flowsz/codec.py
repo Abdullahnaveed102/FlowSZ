@@ -1,4 +1,4 @@
-"""Scalar FlowSZ reference codec and controlled coding experiments."""
+"""Reference encoder and decoder for FlowSZ frames."""
 
 from dataclasses import dataclass
 import math
@@ -20,7 +20,7 @@ TILE_LOG2 = 8
 RATE_MASK = arithmetic.RATE_MASK
 LZ2_FLAG = 0x80
 ANCHOR_FLAG = 0x40
-RAW_TILE_FLAG = 0x20
+RESERVED_BIT = 0x20
 
 FLAG_PER_BLOCK_MODES = 1 << 0
 FLAG_POWER2_QUANTIZER = 1 << 3
@@ -39,7 +39,8 @@ class QuantizerOverflow(ValueError):
 
 @dataclass(frozen=True)
 class CodecConfig:
-    """Coding switches for the reference encoder and controlled ablations."""
+    """Control tile anchoring and predictor selection in the reference encoder."""
+
     anchor: bool = True
     per_block_modes: bool = True
 
@@ -49,6 +50,8 @@ DEFAULT_CONFIG = CodecConfig()
 
 @dataclass(frozen=True)
 class CodecStats:
+    """Frame size, predictor counts and measured reconstruction error."""
+
     n_elements: int
     requested_error_bound: float
     quantizer_error_bound: float
@@ -90,8 +93,7 @@ def _power2_floor_float32(value: float) -> float:
     fraction = bits & 0x7FFFFF
     if exponent:
         return _float32_from_bits(exponent << 23)
-    # Positive subnormal.  Every set fraction bit is itself a binary32 power
-    # of two; retain only the most significant one.
+    # A subnormal bound has no implicit leading one. Keep its highest set bit.
     return _float32_from_bits(1 << (fraction.bit_length() - 1))
 
 
@@ -120,20 +122,19 @@ def quantize_power2_nearest_integer(value: float, requested_error_bound: float) 
     """Quantize the exact binary32 value using nearest-even integer rounding.
 
     Scaling by a power of two preserves the significand. In-range integers
-    remain exactly representable in binary32; reconstruction adds no rounding
-    error. The supported bound and integer domains are checked explicitly.
+    from this rounding step remain exactly representable in binary32.
     """
 
     original = arithmetic.float32(value)
     if not math.isfinite(original):
-        raise ValueError("FlowSZ reference inputs must be finite float32 values")
+        raise ValueError("FlowSZ inputs must be finite binary32 values")
     requested = arithmetic._checked_error_bound(requested_error_bound)
     effective = _power2_floor_float32(requested)
     bound_exponent = _exact_power2_exponent(effective)
     if bound_exponent < -128:
-        raise ValueError("error bound produces a non-finite reciprocal precision")
+        raise ValueError("effective bound exponent is below -128")
     if bound_exponent > 126:
-        raise ValueError("error bound produces a non-finite reconstruction step")
+        raise ValueError("effective bound exponent exceeds 126")
 
     significand, value_exponent, _ = arithmetic._finite_float32_parts(original)
     scaled_exponent = value_exponent - (bound_exponent + 1)
@@ -146,12 +147,12 @@ def quantize_power2_nearest_integer(value: float, requested_error_bound: float) 
         raise ValueError("quantized value is outside signed 32-bit range")
 
     if int(arithmetic.float32(q)) != q:
-        raise AssertionError("nearest power-of-two q is not exactly binary32")
+        raise AssertionError("quantized integer is not exactly representable in binary32")
     reconstructed = _reconstruct_q(q, effective)
     if not math.isfinite(reconstructed):
         raise ValueError("quantized reconstruction is not finite")
     if not _within_bound(original, reconstructed, requested):
-        raise AssertionError("nearest power-of-two quantization violated its proof")
+        raise AssertionError("reconstruction error exceeds the requested bound")
     return q
 
 
@@ -161,8 +162,6 @@ def _reconstruct_q(q: int, quantizer_eb: float) -> float:
 
 
 def _within_bound(original: float, reconstructed: float, requested_eb: float) -> bool:
-    # A subtraction of two binary32 values is exact in binary64, including
-    # the complete normal/subnormal exponent range.
     return abs(float(original) - float(reconstructed)) <= float(requested_eb)
 
 
@@ -180,17 +179,11 @@ def _predict_all(quantized: Sequence[int], anchor_q: int, order: int) -> Tuple[i
     return tuple(residuals)
 
 
-def _safe_rate(residuals: Sequence[int]) -> int:
-    if any(value == _INT32_MIN for value in residuals):
-        raise ValueError("FlowSZ sign-magnitude record cannot encode an INT_MIN residual")
-    return arithmetic._block_rate(residuals)
-
-
 def _balanced_lz2_anchors(q0: int, q1: int) -> Tuple[int, ...]:
-    """Return deterministic minimax anchors for LZ2's first two residuals.
+    """Balance the first two residuals under second-order prediction.
 
-    Let ``d = q1-q0`` on the signed modular ring and ``a = q0-anchor``.
-    The two anchor-dependent residuals are ``a`` and ``d-a``.  The floor and
+    Let ``d = q1-q0`` in signed 32-bit arithmetic and ``a = q0-anchor``.
+    The two anchor-dependent residuals are ``a`` and ``d-a``. The floor and
     ceiling halves of signed ``d`` minimize their maximum magnitude.
     """
 
@@ -216,7 +209,7 @@ def _plan_for_anchor(
             start = block * BLOCK_SIZE
             residuals = tuple(by_order[order][start : start + BLOCK_SIZE])
             try:
-                rate = _safe_rate(residuals)
+                rate = arithmetic._block_rate(residuals)
             except ValueError:
                 rate = None
             block_residuals[(order, block)] = residuals
@@ -235,7 +228,7 @@ def _plan_for_anchor(
                     choices.append((arithmetic._block_cost(rate), order, rate))
             if not choices:
                 raise ValueError(f"both predictors produce INT_MIN in block {block}")
-            _, order, rate = min(choices)  # cost tie deliberately prefers LZ1
+            _, order, rate = min(choices)  # First-order prediction wins ties.
             orders.append(order)
             rates.append(rate)
             chosen_residuals.append(block_residuals[(order, block)])
@@ -269,14 +262,14 @@ def _plan_for_anchor(
 def plan_tile(
     quantized: Sequence[int], *, anchor: bool = True, per_block_modes: bool = True
 ) -> _TilePlan:
-    """Choose the minimum-byte no-anchor/LZ1-anchor/LZ2-anchor tile plan."""
+    """Choose the smallest encoded tile, including the cost of storing an anchor."""
 
     if len(quantized) != TILE_SIZE:
         raise ValueError("FlowSZ tile planning requires exactly 256 quantized values")
 
     anchor_candidates = [0]
     if anchor:
-        anchor_candidates.append(quantized[0])  # LZ1 analytic optimum
+        anchor_candidates.append(quantized[0])  # Zero the first residual.
         anchor_candidates.extend(_balanced_lz2_anchors(quantized[0], quantized[1]))
 
     plans = []
@@ -292,12 +285,11 @@ def plan_tile(
             )
         except ValueError:
             continue
-        # Headers are fixed eight bytes, so only payload affects tile choice.
-        # Candidate order gives deterministic ties: no anchor, q0, LZ2 floor,
-        # then LZ2 ceil.
+        # Every tile has eight descriptor bytes. Equal payload sizes favor
+        # the first candidate, beginning with the unanchored tile.
         plans.append((plan.payload_bytes, priority, plan))
     if not plans:
-        raise ValueError("no FlowSZ predictor/anchor candidate is encodable")
+        raise ValueError("no predictor and anchor combination can encode this tile")
     return min(plans)[2]
 
 
@@ -343,29 +335,37 @@ def encode_with_stats(
     anchored = first = second = 0
     max_error = 0.0
     for tile in range(tiles):
-        values = padded[tile * TILE_SIZE:(tile + 1) * TILE_SIZE]
-        quantized = [quantize_power2_nearest_integer(value, requested) for value in values]
+        tile_values = padded[tile * TILE_SIZE : (tile + 1) * TILE_SIZE]
+        quantized = [quantize_power2_nearest_integer(x, requested) for x in tile_values]
         payload, plan = _encode_tile(quantized, config)
         encoded.append(payload)
         anchored += int(plan.anchor_q != 0)
         first += plan.orders.count(1)
         second += plan.orders.count(2)
-        max_error = max(max_error, max(abs(value - _reconstruct_q(q, effective))
-                                      for value, q in zip(values, quantized)))
+        tile_error = max(
+            abs(value - _reconstruct_q(q, effective))
+            for value, q in zip(tile_values, quantized)
+        )
+        max_error = max(max_error, tile_error)
     flags = FLAG_POWER2_QUANTIZER | FLAG_STRICT_BOUND_CERTIFIED
     if config.per_block_modes:
         flags |= FLAG_PER_BLOCK_MODES
-    header = _FRAME_HEADER.pack(MAGIC, VERSION, DATATYPE_FLOAT32, TILE_LOG2,
-                                BLOCK_LOG2, len(original), requested, tiles, flags)
+    header = _FRAME_HEADER.pack(
+        MAGIC, VERSION, DATATYPE_FLOAT32, TILE_LOG2, BLOCK_LOG2,
+        len(original), requested, tiles, flags,
+    )
     stream = header + b"".join(encoded)
-    stats = CodecStats(len(original), requested, effective, len(stream), tiles,
-                       anchored, first, second, max_error)
+    stats = CodecStats(
+        len(original), requested, effective, len(stream), tiles,
+        anchored, first, second, max_error,
+    )
     return stream, stats
 
 
 def encode_stream(
-    values: Iterable[float], requested_error_bound: float, config: CodecConfig = CodecConfig()
+    values: Iterable[float], requested_error_bound: float, config: CodecConfig = DEFAULT_CONFIG
 ) -> bytes:
+    """Encode one frame with an absolute error bound per value."""
     return encode_with_stats(values, requested_error_bound, config)[0]
 
 
@@ -393,7 +393,7 @@ def decode_stream(stream: bytes, *, strict: bool = True) -> List[float]:
         frame_flags,
     ) = _FRAME_HEADER.unpack_from(stream)
     if magic != MAGIC:
-        raise ValueError("not an FlowSZ stream")
+        raise ValueError("invalid FlowSZ frame signature")
     if version != VERSION:
         raise ValueError(f"unsupported FlowSZ stream version {version}")
     if datatype != DATATYPE_FLOAT32:
@@ -408,11 +408,7 @@ def decode_stream(stream: bytes, *, strict: bool = True) -> List[float]:
     if frame_flags not in (0x18, 0x19):
         raise ValueError("unsupported FlowSZ feature flags")
     requested_eb = arithmetic._checked_error_bound(requested_eb)
-    quantizer_eb = (
-        _power2_floor_float32(requested_eb)
-        if frame_flags & FLAG_POWER2_QUANTIZER
-        else requested_eb
-    )
+    quantizer_eb = _power2_floor_float32(requested_eb)
 
     if not -128 <= _exact_power2_exponent(quantizer_eb) <= 126:
         raise ValueError("effective bound exponent is outside [-128, 126]")
@@ -432,9 +428,8 @@ def decode_stream(stream: bytes, *, strict: bool = True) -> List[float]:
                     )
 
         anchor_present = bool(raw_header[0] & ANCHOR_FLAG)
-        raw_present = bool(raw_header[0] & RAW_TILE_FLAG)
-        if raw_present:
-            raise ValueError("raw-tile mode is not supported")
+        if raw_header[0] & RESERVED_BIT:
+            raise ValueError(f"tile {tile} sets reserved descriptor bit 5")
 
         anchor_q = 0
         if anchor_present:
@@ -453,7 +448,7 @@ def decode_stream(stream: bytes, *, strict: bool = True) -> List[float]:
         shifted_q: List[int] = []
         previous_1 = 0
         previous_2 = 0
-        for block, (rate, order) in enumerate(zip(rates, orders)):
+        for rate, order in zip(rates, orders):
             size = arithmetic._block_cost(rate)
             record, cursor = _read_exact(stream, cursor, size, "residual record")
             residuals = arithmetic._decode_residual_block(record, rate)

@@ -16,13 +16,12 @@ constexpr std::size_t kHeaderBytes = 24;
 constexpr std::size_t kTileValues = 256;
 constexpr std::size_t kBlockValues = 32;
 constexpr std::size_t kBlocksPerTile = 8;
-constexpr std::uint32_t kKnownFlags = 0x1f;
 constexpr std::uint32_t kPerBlockModes = 1u << 0;
-constexpr std::uint32_t kRawTile = 1u << 1;
-constexpr std::uint32_t kPower2Quantizer = 1u << 3;
+constexpr std::uint32_t kTilePredictionFlags = 0x18;
+constexpr std::uint32_t kBlockPredictionFlags = kTilePredictionFlags | kPerBlockModes;
 constexpr std::uint8_t kLz2Flag = 0x80;
 constexpr std::uint8_t kAnchorFlag = 0x40;
-constexpr std::uint8_t kRawTileFlag = 0x20;
+constexpr std::uint8_t kReservedBit = 0x20;
 constexpr std::uint8_t kRateMask = 0x1f;
 
 [[noreturn]] void fail(const std::string &message) {
@@ -58,10 +57,9 @@ std::uint32_t bits_from_signed(std::int32_t value) {
   return bits;
 }
 
-float quantizer_step(float requested_bound, std::uint32_t flags) {
+float quantizer_step(float requested_bound) {
   if (!(requested_bound > 0.0f) || !std::isfinite(requested_bound))
     fail("header error bound is not finite and positive");
-  if (!(flags & kPower2Quantizer)) return requested_bound * 2.0f;
   const int exponent = std::ilogb(requested_bound);
   if (exponent < -128 || exponent > 126)
     fail("power-of-two bound exponent is outside the supported domain");
@@ -107,8 +105,7 @@ std::array<std::int32_t, kBlockValues> decode_record(
 
 void compare_value(float original, float reconstructed, float bound,
                    VerificationMetrics &metrics) {
-  if (!std::isfinite(original) || !std::isfinite(reconstructed))
-    fail("non-finite source or reconstruction");
+  if (!std::isfinite(original)) fail("nonfinite input value");
   const double error = std::fabs(double(original) - double(reconstructed));
   ++metrics.values;
   metrics.squared_error += static_cast<long double>(error) * error;
@@ -117,7 +114,7 @@ void compare_value(float original, float reconstructed, float bound,
     ++metrics.violations;
     std::ostringstream message;
     message << "error " << error << " exceeds bound " << bound
-            << " at frame value " << (metrics.values - 1);
+            << " at input value " << (metrics.values - 1);
     fail(message.str());
   }
 }
@@ -143,10 +140,11 @@ void verify_frame(const std::uint8_t *stream, std::size_t stream_bytes,
     fail("frame bound bits do not match the requested bound");
   if (tiles != (std::uint64_t(elements) + kTileValues - 1) / kTileValues)
     fail("tile count does not match frame element count");
-  if (flags & ~kKnownFlags) fail("unknown frame feature flag");
+  if (flags != kTilePredictionFlags && flags != kBlockPredictionFlags)
+    fail("unsupported frame feature flags");
 
   const float bound = float_from_bits(bound_bits);
-  const float step = quantizer_step(bound, flags);
+  const float step = quantizer_step(bound);
   std::size_t cursor = kHeaderBytes;
   std::size_t value_index = 0;
   for (std::uint32_t tile = 0; tile < tiles; ++tile) {
@@ -157,25 +155,7 @@ void verify_frame(const std::uint8_t *stream, std::size_t stream_bytes,
     for (std::size_t block = 1; block < kBlocksPerTile; ++block)
       if (descriptors[block] & 0x60) fail("reserved descriptor bit is set");
     const bool anchor_present = descriptors[0] & kAnchorFlag;
-    const bool raw_present = descriptors[0] & kRawTileFlag;
-    if (raw_present) {
-      if (!(flags & kRawTile)) fail("raw tile is not announced by frame flags");
-      if (anchor_present || descriptors[0] != kRawTileFlag)
-        fail("noncanonical raw-tile descriptor");
-      for (std::size_t block = 1; block < kBlocksPerTile; ++block)
-        if (descriptors[block] != 0) fail("noncanonical raw-tile header");
-      const std::size_t real =
-          std::min<std::size_t>(kTileValues, elements - value_index);
-      require_bytes(cursor, 4 * real, stream_bytes, "raw tile payload");
-      for (std::size_t index = 0; index < real; ++index) {
-        const float original = float_from_bits(load_u32_le(source + 4 * value_index));
-        const float reconstructed = float_from_bits(load_u32_le(stream + cursor));
-        compare_value(original, reconstructed, bound, metrics);
-        cursor += 4;
-        ++value_index;
-      }
-      continue;
-    }
+    if (descriptors[0] & kReservedBit) fail("reserved descriptor bit is set");
 
     std::uint32_t anchor_bits = 0;
     if (anchor_present) {
@@ -203,9 +183,12 @@ void verify_frame(const std::uint8_t *stream, std::size_t stream_bytes,
             : std::uint32_t(previous_1 + residual_bits);
         previous_2 = previous_1;
         previous_1 = current;
+        const std::int32_t quantized = signed_from_bits(current + anchor_bits);
+        if (double(float(quantized)) != double(quantized))
+          fail("decoded integer is not exactly representable in binary32");
+        const float reconstructed = std::fma(float(quantized), step, 0.0f);
+        if (!std::isfinite(reconstructed)) fail("nonfinite reconstruction");
         if (value_index < elements) {
-          const std::int32_t quantized = signed_from_bits(current + anchor_bits);
-          const float reconstructed = std::fma(float(quantized), step, 0.0f);
           const float original =
               float_from_bits(load_u32_le(source + 4 * value_index));
           compare_value(original, reconstructed, bound, metrics);

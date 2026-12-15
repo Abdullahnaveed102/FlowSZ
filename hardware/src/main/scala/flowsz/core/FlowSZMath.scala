@@ -15,16 +15,7 @@ private[core] object FlowSZMath {
 
   def maxU(a: UInt, b: UInt): UInt = Mux(a > b, a, b)
 
-  def maxTree(values: Seq[UInt]): UInt = {
-    require(values.nonEmpty)
-    if (values.length == 1) values.head
-    else
-      maxTree(values.grouped(2).map {
-        case Seq(a, b) => maxU(a, b)
-        case Seq(a) => a
-      }.toSeq)
-  }
-
+  // The highest set bit of the OR gives the largest magnitude bit width.
   def orTree(values: Seq[UInt]): UInt = {
     require(values.nonEmpty)
     if (values.length == 1) values.head

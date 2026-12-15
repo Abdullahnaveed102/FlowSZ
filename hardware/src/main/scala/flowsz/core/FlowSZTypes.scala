@@ -2,8 +2,6 @@ package flowsz.core
 
 import chisel3._
 import chisel3.util.{Decoupled, log2Ceil}
-import flowsz.core.FrameConfig
-import flowsz.core.FrameResult
 
 /** Width choices for one single-pass FlowSZ compressor core. */
 final case class FlowSZParams(
@@ -33,7 +31,7 @@ object FlowSZConstants {
   final val FormatVersion = 2
   final val MagicWord: Long = 0x325a5346L
   final val DescriptorWord: Long = 0x05080102L
-  final val FinalFeatureFlags = 0x19
+  final val FrameFeatureFlags = 0x19
 
   final val BlockValues = 32
   final val BlocksPerTile = 8
@@ -89,15 +87,13 @@ class FlowSZSelectedBlock extends Bundle {
 /** An absolute-address write expressed as little-endian 32-bit words. */
 class FlowSZWriteChunk(val p: FlowSZParams) extends Bundle {
   val address = UInt(64.W)
-  // Exclusive byte address after the final valid word.  Producers already
-  // know their encoded length, so carrying the end address avoids rebuilding
-  // it from the wide keep mask on the writer's payload-enable path.
+  // The writer checks this exclusive end address against the frame capacity.
   val endAddress = UInt(64.W)
   val data = Vec(p.writerWords, UInt(32.W))
   val keepWords = UInt(p.writerWords.W)
 }
 
-/** Compact queue form of a tile-header backpatch. */
+/** Tile descriptors and optional anchor for a deferred header write. */
 class FlowSZTileHeaderWrite extends Bundle {
   val address = UInt(64.W)
   val endAddress = UInt(64.W)

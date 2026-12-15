@@ -19,6 +19,7 @@ object ErrorCode {
   final val FrameTooLarge = 12
 }
 
+/** Configuration for one frame. The bound uses the raw bits of a binary32 value. */
 class FrameConfig extends Bundle {
   val n = UInt(32.W)
   val ebBits = UInt(32.W)
@@ -26,6 +27,10 @@ class FrameConfig extends Bundle {
   val outputCapacityBytes = UInt(64.W)
 }
 
+/** Frame status and cycle counts. Only successful frames have a usable payload.
+  * The finalizer counter measures block analysis. The replay and bank stall
+  * counters remain zero because the core processes each input beat once.
+  */
 class FrameResult extends Bundle {
   val success = Bool()
   val error = UInt(ErrorCode.Width.W)

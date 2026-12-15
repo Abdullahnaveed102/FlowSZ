@@ -1,3 +1,0 @@
-architecture	values	input_lanes	codec_bytes	total_cycles	first_input_to_done_cycles	input_cycles	source_stall_cycles	input_backpressure_cycles	external_input_span_cycles
-flow_local_decision	32771	16	31144	2089	2087	2064	0	0	2049
-matched_triple_buffer_replay	32771	16	31144	2105	2087	2080	16	0	2049

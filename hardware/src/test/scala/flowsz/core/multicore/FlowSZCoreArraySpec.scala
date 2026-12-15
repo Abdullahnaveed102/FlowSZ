@@ -27,7 +27,7 @@ final class FlowSZCoreArraySpec
     le32(FlowSZConstants.MagicWord.toInt) ++
       le32(FlowSZConstants.DescriptorWord.toInt) ++
       le32(1) ++ le32(errorBoundBits) ++ le32(1) ++
-      le32(FlowSZConstants.FinalFeatureFlags) ++ Vector.fill(8)(0.toByte)
+      le32(FlowSZConstants.FrameFeatureFlags) ++ Vector.fill(8)(0.toByte)
 
   private def initialize(dut: FlowSZCoreArray): Unit = {
     dut.clock.setTimeout(0)

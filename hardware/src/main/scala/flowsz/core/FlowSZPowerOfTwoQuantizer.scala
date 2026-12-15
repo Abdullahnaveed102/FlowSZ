@@ -3,11 +3,8 @@ package flowsz.core
 import chisel3._
 import chisel3.util._
 
-/** One tagged request for the strict FlowSZ power-of-two quantizer.
-  *
-  * `stepExponentOffset` is `s + 149`, where the reconstruction step is
-  * exactly `2^s`.  The frame controller accepts only offsets 22 through 276
-  * (`s` in -127 through 127).
+/** The step is 2^s. The controller encodes s as s + 149 so the supported
+  * exponents from -127 through 127 fit in an unsigned nine-bit field.
   */
 class FlowSZPowerOfTwoQuantizerRequest(val tagWidth: Int) extends Bundle {
   require(tagWidth > 0)
@@ -17,7 +14,7 @@ class FlowSZPowerOfTwoQuantizerRequest(val tagWidth: Int) extends Bundle {
   val tag = UInt(tagWidth.W)
 }
 
-/** One tagged result from the strict FlowSZ power-of-two quantizer. */
+/** The response carries the input tag even when quantization fails. */
 class FlowSZPowerOfTwoQuantizerResponse(val tagWidth: Int) extends Bundle {
   require(tagWidth > 0)
 
@@ -76,28 +73,11 @@ private[core] class FlowSZQuantizerRoundStage(
   val tag = UInt(tagWidth.W)
 }
 
-/**
-  * Exact, elastic, initiation-interval-one implementation of the final FlowSZ
-  * clean-nearest quantizer.
-  *
-  * For a finite binary32 input, write the exact value as
-  * `sign * M * 2^e`.  If the decoder step is `2^s`, this module forms the
-  * exact rational `M * 2^(e-s)` and rounds its magnitude to the nearest
-  * integer, ties to even.  No floating-point multiplier, divider, reciprocal,
-  * or add-one-half approximation exists in this datapath.
-  *
-  * The five registered boundaries are:
-  *
-  *   1. binary32 decode and exponent subtraction;
-  *   2. low-order barrel-shift steps and shift classification;
-  *   3. remaining shift steps plus quotient formation;
-  *   4. ties-to-even increment and signed-int32 range check; and
-  *   5. finite-reconstruction check and signed-result formation.
-  *
-  * A successful result is exactly representable as binary32 and reconstructs
-  * to a finite binary32 value.  Its real-number error is therefore at most
-  * half a step, which is the effective power-of-two bound and never exceeds
-  * the requested bound carried in the stream header.
+/** A five-stage lane accepts one binary32 value per cycle. For a significand
+  * M, exponent e and step 2^s, it rounds M * 2^(e-s) to the nearest integer,
+  * breaking ties toward the even integer. Scaling by a power of two preserves
+  * the significand. For accepted inputs the reconstruction is exact and
+  * the absolute error is at most half a step.
   */
 class FlowSZPowerOfTwoQuantizerPipeline(val tagWidth: Int) extends Module {
   require(tagWidth > 0)
@@ -134,10 +114,9 @@ class FlowSZPowerOfTwoQuantizerPipeline(val tagWidth: Int) extends Module {
   io.out.valid := resultValid
   io.out.bits := resultReg
 
-  // Stage one: decode x = (+/-) M * 2^e.  Expressing both exponents relative
-  // to 2^-149 makes the shift a small signed subtraction:
-  //   value offset = 0 for subnormals, E-1 for normals;
-  //   step offset  = s+149, supplied once per frame by the controller.
+  // Stage 1. Decode the significand and align both exponents to 2^-149.
+  // Subnormal values have offset zero. Normal values use the biased
+  // exponent minus one.
   private val inputExponent = io.in.bits.value(30, 23)
   private val inputFraction = io.in.bits.value(22, 0)
   private val inputSubnormal = inputExponent === 0.U
@@ -172,8 +151,7 @@ class FlowSZPowerOfTwoQuantizerPipeline(val tagWidth: Int) extends Module {
     }
   }
 
-  // Stage two: execute the low-order shift steps and exact guard/sticky
-  // selection, then retain only one selected partial magnitude.
+  // Stage 2. Begin the shift and compute guard and sticky bits for rounding.
   private val shiftLeft = decodeReg.shift >= 0.S
   private val leftAmountWide = decodeReg.shift.asUInt
   private val leftTooFar = leftAmountWide > 8.U
@@ -240,9 +218,8 @@ class FlowSZPowerOfTwoQuantizerPipeline(val tagWidth: Int) extends Module {
     }
   }
 
-  // Stage three: finish the shift.  A legal nonzero normal significand cannot
-  // fit int32 after a left shift above 8; a right shift above 24 always rounds
-  // the 24-bit significand to zero.
+  // Stage 3. A normal significand overflows int32 if shifted left by more
+  // than eight bits. A right shift of more than 24 bits rounds to zero.
   private val leftMagnitude =
     (shiftLowReg.partialMagnitude << shiftLowReg.remainingAmount)(32, 0)
   private val rightQuotient =
@@ -271,13 +248,12 @@ class FlowSZPowerOfTwoQuantizerPipeline(val tagWidth: Int) extends Module {
     }
   }
 
-  // Stage four: ties-to-even increment.
+  // Stage 4. For an exact tie, increment only an odd quotient.
   private val roundUp = shiftReg.guard &&
     (shiftReg.sticky || shiftReg.magnitude(0))
   private val roundedMagnitude = Wire(UInt(33.W))
   roundedMagnitude := shiftReg.magnitude + roundUp
 
-  // Complete the exact RNE and range check in the same registered stage.
   private val positiveOverflow = !shiftReg.sign &&
     roundedMagnitude > "h7fffffff".U
   private val negativeOverflow = shiftReg.sign &&
@@ -295,12 +271,9 @@ class FlowSZPowerOfTwoQuantizerPipeline(val tagWidth: Int) extends Module {
     }
   }
 
-  // Stage five: reconstruction-domain check and signed result.  For step
-  // offset t=s+149,
-  // a nonzero magnitude m reconstructs finitely iff
-  //   floor(log2(m)) + t <= 276.
-  // All int32 magnitudes are automatically safe for t<=245.  Above that, the
-  // equivalent comparison is m < 2^(277-t), with exponent 1 through 31.
+  // Stage 5. For a nonzero magnitude m and step offset t, reconstruction
+  // is finite when floor(log2(m)) + t <= 276. All int32 magnitudes satisfy
+  // this for t <= 245. For larger offsets, compare m with 2^(277-t).
   private val reconstructionLimitExponent = Wire(UInt(5.W))
   reconstructionLimitExponent :=
     (277.U(10.W) - roundReg.stepExponentOffset)(4, 0)

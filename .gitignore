@@ -1,26 +1,30 @@
-# Local build products and generated measurements
-**/build/
-**/target/
-**/project/project/
-**/test_run_dir/
-**/__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
+# Compiler and simulator output
+build/
+target/
+hardware/project/project/
+hardware/generated/
+test_run_dir/
+.sbt/
 .bsp/
 .metals/
+.work/
+*.vcd
+*.fst
+
+# FPGA tools
+.fpga_environment_state/
 .Xil/
 *.jou
 *.log
 *.wdb
-*.vcd
 *.dcp
 *.xclbin
 *.xo
 *.bit
-hardware/generated/
-evaluation/generated/
-.env
 
-.fpga_environment_state/
-**/.sbt/
+# Python and local settings
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env

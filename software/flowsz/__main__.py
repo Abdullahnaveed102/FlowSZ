@@ -1,8 +1,10 @@
 """Encode and decode individual FlowSZ frames."""
+
 import argparse
 from pathlib import Path
 import struct
-from . import encode_stream, decode_stream
+
+from . import decode_stream, encode_stream
 
 
 def main():
@@ -11,16 +13,18 @@ def main():
     encode = commands.add_parser("compress", help="compress a little-endian binary32 file")
     decode = commands.add_parser("decompress", help="reconstruct a little-endian binary32 file")
     for command in (encode, decode):
-        command.add_argument("input", type=Path)
-        command.add_argument("output", type=Path)
-    encode.add_argument("--bound", type=float, required=True, help="absolute error bound")
+        command.add_argument("input", type=Path, help="source file")
+        command.add_argument("output", type=Path, help="destination file")
+    encode.add_argument(
+        "--bound", type=float, required=True, help="maximum absolute error per value"
+    )
     args = parser.parse_args()
     try:
         data = args.input.read_bytes()
         if args.command == "compress":
             if not data or len(data) % 4:
                 raise ValueError("input must contain complete binary32 values")
-            result = encode_stream(struct.unpack(f"<{len(data)//4}f", data), args.bound)
+            result = encode_stream(struct.unpack(f"<{len(data) // 4}f", data), args.bound)
         else:
             values = decode_stream(data)
             result = struct.pack(f"<{len(values)}f", *values)

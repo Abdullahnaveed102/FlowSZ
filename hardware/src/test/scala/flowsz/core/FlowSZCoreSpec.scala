@@ -2,12 +2,10 @@ package flowsz.core
 
 import java.io.InputStream
 import java.nio.{ByteBuffer, ByteOrder}
-import java.util.Base64
 
 import chisel3._
 import chiseltest._
 import chiseltest.simulator.{VerilatorBackendAnnotation, VerilatorFlags}
-import flowsz.core.ErrorCode
 import flowsz.testutil.{StreamDecoder, TestBytes}
 import org.scalatest.freespec.AnyFreeSpec
 import org.scalatest.matchers.should.Matchers
@@ -16,26 +14,8 @@ import scala.collection.mutable
 import scala.util.Random
 import scala.util.Using
 
-final class FlowSZCoreSpec
-    extends AnyFreeSpec
-    with ChiselScalatestTester
-    with Matchers {
-  import FlowSZConstants._
-
-  private val verilator = Seq(
-    VerilatorBackendAnnotation,
-    VerilatorFlags(Seq("--output-split", "0"))
-  )
-  private val ebBits = java.lang.Float.floatToRawIntBits(0.5f)
-  private val capacity = BigInt(1 << 22)
-  private val sampleResourceRoot = "flowsz"
-  private val sampleInput = "sample.input.f32"
-  private val sampleErrorBoundBits = 0x3e000000
-  private val sampleInputPrefixSha256 = "8554a30e9844f95a7989d1953e5bccfbd8c31b964f0226ea8851d4f4b1a577dd"
-  private val sampleExpectedSha256 = "60130fa5c26337078e3e70c68c3725afa2548ffcdf5c92f6fccca888210b9fe9"
-  private val sampleExpectedBase64 = "RlNaMgIBCAUAAgAAAAAAPgIAAAAZAAAAwQUFBQUFBYGWDwAAArWQAcP/0AMEAAAAA9ABdAQv/oAAAAAAAAAAAAQAAAAv/oAAL/6F0AAgAC8AAAAAAAAAAAAgAAAAARf/AXsX//6BAAAAAAAAAAAAAAABAAAgAAgAKqgEugBX80AAAAAAAAAAAAAACAAb/0BAG/9FkgAAAG0AAAAAAAAAAAAAAEAAACv+In0r/P2AAAAAAAACAAAAAAAAAAKiARJV9wmzd0UFBQUFBYEFsw8AABf+wAAX/sLpEAAAFgAAAAAAAAAAEAAAAACAJ/8iqqf//VAAAAAAAAAAAAAAAIAAAEAEAABBbABdABP/oAAAAAAAAAAAAAQAAAv/YAAL/2F0AAAgCwAAAAAAAAAAAAAgAAAAC/8AXov//6ABAAAAAAAAAAAAAAABAMgAAAjKqgBeABX/oAAAAAAAAAAAAAAACESAEILFgDnHQAAK/0ifSv+/YAAAAAAAAAAAAABAAAAA"
-
-  private final case class Run(
+private object FlowSZCoreSpec {
+  final case class Run(
       success: Boolean,
       error: Int,
       compressedBytes: Int,
@@ -47,6 +27,26 @@ final class FlowSZCoreSpec
       bytes: Vector[Byte],
       inputFireCycles: Vector[Long]
   )
+}
+
+final class FlowSZCoreSpec
+    extends AnyFreeSpec
+    with ChiselScalatestTester
+    with Matchers {
+  import FlowSZConstants._
+  import FlowSZCoreSpec.Run
+
+  private val verilator = Seq(
+    VerilatorBackendAnnotation,
+    VerilatorFlags(Seq("--output-split", "0"))
+  )
+  private val ebBits = java.lang.Float.floatToRawIntBits(0.5f)
+  private val capacity = BigInt(1 << 22)
+  private val sampleResourceRoot = "flowsz"
+  private val sampleInput = "sample.input.f32"
+  private val sampleErrorBoundBits = 0x3e000000
+  private val sampleInputSha256 = "8554a30e9844f95a7989d1953e5bccfbd8c31b964f0226ea8851d4f4b1a577dd"
+  private val sampleExpectedSha256 = "60130fa5c26337078e3e70c68c3725afa2548ffcdf5c92f6fccca888210b9fe9"
 
   private def unsigned32(value: Int): BigInt = BigInt(value & 0xffffffffL)
   private def f32(value: Float): Int = java.lang.Float.floatToRawIntBits(value)
@@ -229,7 +229,7 @@ final class FlowSZCoreSpec
         zero.error shouldBe ErrorCode.None
         zero.bytes shouldBe (
           le32(MagicWord.toInt) ++ le32(DescriptorWord.toInt) ++ le32(1) ++
-            le32(ebBits) ++ le32(1) ++ le32(FinalFeatureFlags) ++
+            le32(ebBits) ++ le32(1) ++ le32(FrameFeatureFlags) ++
             Vector.fill(8)(0.toByte)
         )
         zero.emittedBytes shouldBe zero.compressedBytes
@@ -240,7 +240,7 @@ final class FlowSZCoreSpec
         constant.bytes shouldBe (
           le32(MagicWord.toInt) ++ le32(DescriptorWord.toInt) ++
             le32(TileValues) ++ le32(ebBits) ++ le32(1) ++
-            le32(FinalFeatureFlags) ++ Vector(AnchorFlag.toByte) ++
+            le32(FrameFeatureFlags) ++ Vector(AnchorFlag.toByte) ++
             Vector.fill(7)(0.toByte) ++ le32(q)
         )
         constant.acceptedValues shouldBe TileValues
@@ -248,13 +248,13 @@ final class FlowSZCoreSpec
       }
     }
 
-    "matches the independent Python FSZ2 golden on a deterministic synthetic field" in {
+    "matches the Python reference byte for byte on a 512-value frame" in {
       val nValues = 512
-      val inputBytes = resourceBytes(sampleInput).take(nValues * 4)
+      val inputBytes = resourceBytes(sampleInput)
       val inputBits = littleEndianWords(inputBytes)
-      val expected = Base64.getDecoder.decode(sampleExpectedBase64).toVector
+      val expected = resourceBytes("sample.expected.fsz2").toVector
 
-      TestBytes.sha256(inputBytes) shouldBe sampleInputPrefixSha256
+      TestBytes.sha256(inputBytes) shouldBe sampleInputSha256
       expected should have length 384
       TestBytes.sha256(expected.toArray) shouldBe sampleExpectedSha256
 
@@ -341,7 +341,7 @@ final class FlowSZCoreSpec
       }
     }
 
-    "rejects malformed input and unsupported configuration transactionally" in {
+    "rejects invalid configurations and malformed input beats" in {
       test(new FlowSZCore).withAnnotations(verilator) { dut =>
         initialize(dut)
         val badVersion = runFrame(dut, 1, Vector(f32(1.0f)), version = 99)
@@ -356,6 +356,18 @@ final class FlowSZCoreSpec
         )
         badKeep.success shouldBe false
         badKeep.error shouldBe ErrorCode.InputLengthMismatch
+      }
+    }
+
+    "rejects zero, negative, infinite and NaN error bounds" in {
+      test(new FlowSZCore).withAnnotations(verilator) { dut =>
+        initialize(dut)
+        for (bits <- Seq(0, 0xbf000000, 0x7f800000, 0x7fc00001)) {
+          val rejected = runFrame(dut, 1, Vector(0), boundBits = bits)
+          rejected.success shouldBe false
+          rejected.error shouldBe ErrorCode.InvalidErrorBound
+          rejected.compressedBytes shouldBe 0
+        }
       }
     }
   }

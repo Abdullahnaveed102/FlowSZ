@@ -1,5 +1,0 @@
-cores	clock_mhz	fixed_values_per_cycle	kernel_GBps	resident_GBps	raw_ceiling_GBps	cycle_efficiency_pct	accelerator_LUT	accelerator_registers	accelerator_BRAM	dynamic_mean_W	dynamic_mean_nJ_per_input_byte
-1	350	11.700	16.380	16.280	22.400	73.125	26874	31730	64	3.127791	0.190952
-2	325	23.403	30.424	30.373	41.600	73.134	53057	63395	128	5.835122	0.191793
-4	300	46.883	56.260	56.156	76.800	73.255	104930	126779	256	10.238064	0.181978
-8	275	93.694	103.064	102.528	140.800	73.198	209178	253563	512	17.150092	0.166483

@@ -2,17 +2,14 @@ package flowsz.core
 
 import chisel3._
 import chisel3.util._
-import flowsz.core.ErrorCode
 
 private[core] object FlowSZWriterState extends ChiselEnum {
   val idle, globalHeader, stream, done, failed = Value
 }
 
-/**
-  * Emits the fixed global header and accepts absolute-address tile-header and
-  * record writes.  Absolute addressing lets the analyzer reserve a tile
-  * header, stream records immediately, then backpatch the final descriptors;
-  * no compressed-tile store or prefix-sum replay is required.
+/** Write the frame header, then accept records and tile headers at byte
+  * offsets relative to the start of the frame. The analyzer reserves space
+  * for each tile header and supplies its contents after the last block.
   */
 class FlowSZAddressWriter(val p: FlowSZParams = FlowSZParams())
     extends Module {
@@ -22,12 +19,8 @@ class FlowSZAddressWriter(val p: FlowSZParams = FlowSZParams())
   private val state = RegInit(State.idle)
   private val startReg = Reg(new FlowSZFrameStart)
   private val doneBytes = RegInit(0.U(64.W))
-  // Full-throughput elastic register between the shallow LUTRAM chunk queue
-  // and the capacity/address datapath.  Without this boundary the LUTRAM read
-  // address, 64-bit end-address comparison, writer control, and frame control
-  // form one long physical path.  The register can drain and refill in the
-  // same cycle, so it does not reduce the one-chunk-per-cycle steady-state
-  // rate.
+  // Register the capacity check separately from the queue read. The pending
+  // register can drain and refill in the same cycle.
   private val pendingChunk = Reg(new FlowSZWriteChunk(p))
   private val pendingValid = RegInit(false.B)
   private val pendingFits = RegInit(false.B)
@@ -54,7 +47,7 @@ class FlowSZAddressWriter(val p: FlowSZParams = FlowSZParams())
   globalWords(2) := startReg.n
   globalWords(3) := startReg.ebBits
   globalWords(4) := startReg.numTiles
-  globalWords(5) := FinalFeatureFlags.U
+  globalWords(5) := FrameFeatureFlags.U
   private val globalWordKeep =
     ((BigInt(1) << GlobalHeaderWords) - 1).U(p.writerWords.W)
 
@@ -95,7 +88,7 @@ class FlowSZAddressWriter(val p: FlowSZParams = FlowSZParams())
     assert(pendingChunk.keepWords.orR, "FlowSZ writer chunk cannot be empty")
     assert(
       (pendingChunk.keepWords & (pendingChunk.keepWords + 1.U)) === 0.U,
-      "FlowSZ writer keep must be a low-prefix mask"
+      "FlowSZ write mask must enable consecutive words from word zero"
     )
   }
 

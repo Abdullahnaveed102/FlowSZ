@@ -13,11 +13,9 @@ struct VerificationMetrics {
   double max_abs_error = 0.0;
 };
 
-// Strictly parse one self-contained FlowSZ frame, reconstruct every value,
-// and compare it with the corresponding binary32 source slice.  Throws on a
-// malformed stream, unsupported feature, count/bound mismatch, non-finite
-// result, or error-bound violation.  Production-board validation calls this
-// only after the timed kernel/transfer interval has ended.
+// Decode one frame and compare it with the corresponding binary32 input.
+// Accumulate error statistics across calls. A malformed frame, a mismatched
+// bound or a reconstruction outside the requested bound raises an exception.
 void verify_frame(const std::uint8_t *stream, std::size_t stream_bytes,
                   const std::uint8_t *source, std::size_t source_bytes,
                   std::uint32_t expected_bound_bits,

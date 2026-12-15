@@ -2,7 +2,6 @@ package flowsz.core
 
 import chisel3._
 import chisel3.util._
-import flowsz.core.ErrorCode
 
 private[core] class FlowSZResidualBeat(val p: FlowSZParams)
     extends Bundle {
@@ -35,7 +34,7 @@ private[core] class FlowSZLaneRateBeat(val p: FlowSZParams)
   val lz2TailGroupIntMin = UInt(groups.W)
 }
 
-/** Four-lane partial reductions keep the 16-way maximum off one cycle. */
+/** Combine four-lane OR reductions before finding the highest set bit. */
 private[core] class FlowSZGroupRateBeat(val p: FlowSZParams)
     extends Bundle {
   val row = UInt(p.rowBits.W)
@@ -177,14 +176,11 @@ private[core] class FlowSZBlockDecision extends Bundle {
   val anchoredResidual1 = UInt(32.W)
 }
 
-/**
-  * One-pass FSZ2 analyzer.
-  *
-  * The core quantizes and predicts every value once.  A block is retained only
-  * until its final input row reaches the rate stage.  The selected residuals
-  * then leave through `block`; the eight-byte tile header is backpatched through
-  * `tileHeader` when block seven completes.  No full quantized tile or replay
-  * arithmetic exists in this module.
+/** Compare first-order (lz1) and second-order (lz2) prediction for each block.
+  * An anchor affects only the first two residuals of a tile. The first block
+  * determines the anchor, and later blocks reuse the same prediction history.
+  * After the eighth block, tileHeader supplies all eight descriptors and
+  * the optional anchor to the writer.
   */
 class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     extends Module {
@@ -207,9 +203,7 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     val busy = Output(Bool())
   })
 
-  // Replicate the frame clear at a registered lane boundary.  A single
-  // dynamic reset net across all quantizer stages becomes a dominant routed
-  // path at 16 lanes; these branches keep each reset tree physically local.
+  // Register a separate clear signal for each lane to limit reset fanout.
   private val quantizerClear =
     RegInit(VecInit(Seq.fill(p.inputLanes)(true.B)))
   quantizerClear.foreach(_ := io.clear)
@@ -318,9 +312,7 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     accumulatedLz2TailIntMin || rateReg.lz2TailIntMin
   )
 
-  // Stage A input: assemble the completed block while the last row is in the
-  // rate register.  The full block and accumulated rates are registered into
-  // summaryReg before any anchor/mode comparison is attempted.
+  // Combine the last input row with the stored residuals for this block.
   private val blockLz1 = Wire(Vec(BlockValues, UInt(32.W)))
   private val blockLz2 = Wire(Vec(BlockValues, UInt(32.W)))
   private val currentRowBase = (p.rowsPerBlock - 1) * p.inputLanes
@@ -334,9 +326,8 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     }
   }
 
-  // Stage B: form the three rate/size candidates from a registered summary.
-  // Delta magnitude/rate generation is deliberately separated from the final
-  // candidate comparison to shorten the comparison path.
+  // Split the first difference between the two second-order residuals.
+  // The arithmetic shift rounds half of a negative odd difference down.
   private val summaryDelta = (summaryReg.q1 - summaryReg.q0)(31, 0)
   private val summaryHalfDeltaSigned = Wire(SInt(32.W))
   summaryHalfDeltaSigned := summaryDelta.asSInt >> 1
@@ -386,8 +377,8 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     metricsReg.lz2TailIntMin || isIntMin(metricsReg.halfDelta) ||
       isIntMin(metricsReg.otherHalf)
   )
-  // Stage C: choose predictor and anchor from registered candidates.  Its
-  // result is registered again before residual selection and addressing.
+  // Ties favor q0 over the balanced anchor. Charge one word for a stored
+  // anchor and leave the tile unanchored if the total costs are equal.
   private val chooseBalanced = !candidateReg.balancedAnchor.invalid &&
     (candidateReg.q0Anchor.invalid ||
       candidateReg.balancedAnchor.words < candidateReg.q0Anchor.words)
@@ -410,8 +401,7 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     choiceReg.plain.invalid
   )
 
-  // Stage D: select the already-decided residual vector and commit its exact
-  // absolute address.  No rate trees or anchor comparisons remain here.
+  // Only the first block needs the anchor-adjusted residuals.
   private val isDecisionBlockZero = decisionReg.block === 0.U
   private val chosenResiduals = Wire(Vec(BlockValues, UInt(32.W)))
   for (index <- 0 until BlockValues) {
@@ -471,9 +461,8 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
   private val choiceStageReady = !choiceValid || decisionStageReady
   private val candidateStageReady = !candidateValid || choiceStageReady
   private val metricsStageReady = !metricsValid || candidateStageReady
-  // A block completes at most every two cycles (32 values / 16 lanes).  Hold
-  // its wide residual payload in summaryReg while the narrow delta stage uses
-  // the otherwise idle cycle, then replace the summary on the metrics transfer.
+  // At 16 lanes, a block spans two beats. Hold its residuals in summaryReg
+  // while the next stage computes the first difference.
   private val summaryTransfer =
     summaryValid && deltaValid && metricsStageReady
   private val summaryStageReady = !summaryValid || summaryTransfer
@@ -501,11 +490,8 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
   private val laneRateStageReady = !laneRateValid || groupRateStageReady
   private val residualStageReady = !residualValid || laneRateStageReady
   private val quantizerValids = VecInit(quantizers.map(_.io.out.valid))
-  // All lanes receive the same valid and the same downstream ready, so their
-  // elastic state is identical by construction.  Use lane zero as the shared
-  // lockstep control instead of reducing every lane's ready/valid back into
-  // every other lane.  The old cross-coupling put one resultValid through six
-  // LUT levels into another lane's decode clock enable.
+  // All lanes share valid and ready, so lane zero can drive the handshake
+  // without a combinational path between lanes.
   private val quantizerValid = quantizers.head.io.out.valid
   private val anyQuantizerInvalid =
     VecInit(quantizers.map(_.io.out.bits.invalid)).asUInt.orR
@@ -526,7 +512,7 @@ class FlowSZBlockAnalyzer(val p: FlowSZParams = FlowSZParams())
     for (lane <- 1 until p.inputLanes) {
       assert(
         quantizerValids(lane),
-        "FlowSZ quantizer lanes lost atomic valid alignment"
+        "FlowSZ quantizer lanes disagree on output validity"
       )
       assert(
         quantizers(lane).io.out.bits.tag(tagWidth - 2, 0) ===
