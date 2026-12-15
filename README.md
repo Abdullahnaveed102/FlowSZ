@@ -40,3 +40,12 @@ the core process each input value once.
 
 FlowSZ builds on [FSZ](https://arxiv.org/abs/2607.15413) and uses a distinct
 stream format. See [acknowledgments and dependencies](THIRD_PARTY_NOTICES.md).
+
+## License and acknowledgment
+
+FlowSZ is part of the [SZ compression framework](https://github.com/szcompressor).
+The [BSD 3-Clause License](LICENSE) covers FlowSZ's original software and
+FPGA design sources.
+
+This product includes software produced by UChicago Argonne, LLC under
+Contract No. DE-AC02-06CH11357 with the Department of Energy.
