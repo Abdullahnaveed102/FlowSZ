@@ -6,35 +6,37 @@ of each reconstructed value stays within the user-specified bound.
 
 ## Quick start
 
-From the repository root, run the [Python example](software/examples/roundtrip.py)
-to compress a sine wave, decode it and check all 1,025 values. You need GNU
-Make and Python 3.10 or later. The example uses only the standard library.
+Run the [Python example](software/examples/roundtrip.py) from the repository
+root with GNU Make and Python 3.10 or later. It uses only the standard library.
 
 ```bash
 make example
 ```
 
-The example produces a 580-byte frame. The maximum absolute error is about
-0.00781, below the requested bound of 0.01.
+The example compresses 1,025 sine wave samples into a 580-byte frame, then
+decodes it and checks every value. The maximum absolute error is about
+0.00781, below the requested bound of 0.01. To try your own data, follow
+the [file compression example](software/README.md#compress-and-verify-a-file).
 
 ## Repository guide
 
 | Directory | Contents | First command |
 | --- | --- | --- |
-| [hardware/](hardware/README.md) | [Verilog core](hardware/rtl/FlowSZCore.v), Chisel source and tests for one or more cores | `make hardware-test` |
+| [hardware/](hardware/README.md) | [Verilog core](hardware/rtl/FlowSZCore.v), Chisel source and simulation tests | `make hardware-test` |
 | [software/](software/README.md) | Python encoder and decoder, C++ verifier and [stream format](software/FORMAT.md) | `make test` |
-| [u280/](u280/README.md) | Alveo U280 kernel, memory interfaces, host programs and board configurations | `make sim` |
+| [u280/](u280/README.md) | Alveo U280 kernel, host programs and configurations for 1, 2, 4 and 8 cores | `make sim` |
 
 All three checks run from the repository root without an FPGA. Each guide
 lists the tools required for that check.
 
 ## Architecture
 
-A core accepts up to 16 values per cycle. It quantizes the input and compares
-two predictors for each 32-value block. The packer encodes the residuals of
-the selected predictor and the writer places each record at its final address.
-After eight blocks, the writer fills in the reserved tile header. This lets
-the core process each input value once.
+Each core quantizes up to 16 values per cycle. It uses the first 32 values
+of each 256-value tile to select an optional integer offset (the anchor).
+For each 32-value block, the core chooses between first- and second-order
+prediction and packs the residuals into bit planes. The writer places each
+record at its final address and fills in the reserved tile header after the
+eighth block. The core reads each input value once.
 
 ![FlowSZ compression pipeline and the grouped reduction used to select a predictor](hardware/architecture.png)
 

@@ -31,6 +31,7 @@ assert _FRAME_HEADER.size == 24
 _INT32_MIN = -(1 << 31)
 _INT32_MAX = (1 << 31) - 1
 _UINT32_MAX = (1 << 32) - 1
+_MAX_FRAME_ELEMENTS = 1_057_222_656  # Matches FlowSZConstants.MaxFrameElements in Chisel.
 
 
 class QuantizerOverflow(ValueError):
@@ -320,8 +321,8 @@ def encode_with_stats(
 ) -> Tuple[bytes, CodecStats]:
     """Encode finite binary32 values with the hardware's quantization rules."""
     original = [arithmetic.float32(value) for value in values]
-    if not original or len(original) > 1057222656:
-        raise ValueError("frame length is outside the supported domain")
+    if not 1 <= len(original) <= _MAX_FRAME_ELEMENTS:
+        raise ValueError(f"a frame must contain 1 to {_MAX_FRAME_ELEMENTS:,} values")
     if any(not math.isfinite(value) for value in original):
         raise ValueError("input must contain only finite binary32 values")
     requested = arithmetic._checked_error_bound(requested_error_bound)

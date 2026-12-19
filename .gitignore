@@ -7,12 +7,10 @@ test_run_dir/
 .sbt/
 .bsp/
 .metals/
-.work/
 *.vcd
 *.fst
 
 # FPGA tools
-.fpga_environment_state/
 .Xil/
 *.jou
 *.log
@@ -22,7 +20,7 @@ test_run_dir/
 *.xo
 *.bit
 
-# Python and local settings
+# Python environments and caches
 __pycache__/
 *.py[cod]
 *.egg-info/

@@ -15,7 +15,9 @@ Verilog. Keep `abort` low during normal operation.
 1. Send a [frame configuration](src/main/scala/flowsz/core/FrameInterface.scala)
    on `cfg`. Set `n` to the value count, `ebBits` to the binary32 bit pattern
    of the absolute error bound, `version` to the format identifier `2` and
-   `outputCapacityBytes` to the available space in bytes.
+   `outputCapacityBytes` to the available space in bytes. To cover the
+   largest possible records, allow 24 bytes for the frame header and
+   1,036 bytes per 256-value tile, including a partial final tile.
 2. Supply 16 values per beat on `in`. Only the final beat may be partial.
    Fill lanes from lane zero, set the corresponding low bits of `keep`
    and assert `last` on the final beat. For example, a 19-value frame uses
@@ -32,17 +34,19 @@ Verilog. Keep `abort` low during normal operation.
 
 ## Block packing and tile assembly
 
-For the residuals `[5, -2, 3, -4]` followed by 28 zeros, the
-[packer](src/main/scala/flowsz/core/FlowSZRecordPacker.scala) emits one
-sign word and three magnitude planes, totaling 16 bytes.
+For the residuals `[5, -2, 3, -4]` followed by 28 zeros, the largest
+magnitude is 5 (binary `101`). The
+[packer](src/main/scala/flowsz/core/FlowSZRecordPacker.scala) therefore emits
+one sign word and three magnitude planes, totaling 16 bytes.
 
 ![Sign and magnitude packing and the tile layout with space reserved for eight descriptors and an optional anchor](assembly.png)
 
 ## Generate Verilog and run tests
 
 Run these commands from the repository root on Linux with GNU Make, sbt
-and a JDK. The tests also use Bash, Verilator and a C++ compiler. On its
-first run, sbt downloads any missing [Scala dependencies](build.sbt).
+and a JDK. JDK 17 works for both generation and testing. The tests also
+use Bash, Verilator and a C++ compiler. On its first run, sbt downloads
+any missing [Scala dependencies](build.sbt).
 
 ```bash
 make rtl             # Generate the single-core Verilog

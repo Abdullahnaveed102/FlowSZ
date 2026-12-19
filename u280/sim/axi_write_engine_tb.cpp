@@ -1,6 +1,4 @@
 #include "VFlowSZBufferedWriteEngine.h"
-using WriterDut = VFlowSZBufferedWriteEngine;
-static constexpr unsigned kMaximumBurst = 64;
 #include "verilated.h"
 
 #include <algorithm>
@@ -11,6 +9,9 @@ static constexpr unsigned kMaximumBurst = 64;
 #include <random>
 #include <stdexcept>
 #include <vector>
+
+using WriterDut = VFlowSZBufferedWriteEngine;
+static constexpr unsigned kMaximumBurst = 64;
 
 struct Segment {
   uint64_t address;
@@ -186,8 +187,7 @@ static std::vector<Segment> make_segments(unsigned count) {
   result.reserve(count);
   for (unsigned i = 0; i < count; ++i) {
     Segment seg{};
-    // Two consecutive updates per cache line test same-line merging. Lines
-    // advance and wrap at the 4 KiB boundary.
+    // Write the two halves of each 64-byte line separately. Wrap at 4 KiB.
     seg.address = uint64_t((i / 2) % 64) * 64;
     seg.strb = (i & 1) ? 0xffffffff00000000ull : 0x00000000ffffffffull;
     for (unsigned b = 0; b < 64; ++b)
@@ -236,7 +236,7 @@ int main() {
     run_batch(dut, {error_segment}, true, 24);
     clear_error(dut);
 
-    // Validation errors are consumed locally and never reach AXI.
+    // The writer must reject a misaligned segment before issuing an AXI write.
     Segment invalid = error_segment;
     invalid.address = 1;
     dut.output_base = 0x100000;

@@ -6,8 +6,6 @@ package flowsz.testutil
 object StreamDecoder {
   final val Magic = 0x325a5346
   final val Descriptor = 0x05080102
-  final val FormatVersion = 2
-  final val Float32Datatype = 1
   final val TileValues = 256
   final val BlockValues = 32
   final val BlocksPerTile = 8
@@ -20,10 +18,10 @@ object StreamDecoder {
     PerBlockModeFlag | PowerOfTwoQuantizerFlag | StrictBoundFlag
 
   private final val RateMask = 0x1f
-  private final val RawFlag = 0x20
+  private final val ReservedBit = 0x20
   private final val AnchorFlag = 0x40
   private final val Lz2Flag = 0x80
-  private final val FollowingReservedMask = AnchorFlag | RawFlag
+  private final val FollowingReservedMask = AnchorFlag | ReservedBit
 
   final case class GlobalHeader(
       nElements: Int,
@@ -39,7 +37,6 @@ object StreamDecoder {
 
   final case class TileHeader(
       anchored: Boolean,
-      rawTile: Boolean,
       blocks: Vector[BlockHeader]
   ) {
     require(blocks.length == BlocksPerTile)
@@ -126,14 +123,13 @@ object StreamDecoder {
       cursor += TileHeaderBytes
 
       val anchored = (headerBytes.head & AnchorFlag) != 0
-      val raw = (headerBytes.head & RawFlag) != 0
+      require((headerBytes.head & ReservedBit) == 0, s"tile $tile sets reserved descriptor bit 5")
       headerBytes.tail.zipWithIndex.foreach { case (value, index) =>
         require(
           (value & FollowingReservedMask) == 0,
           f"tile $tile block ${index + 1} sets reserved bits: 0x$value%02x"
         )
       }
-      require(!raw, s"tile $tile sets reserved descriptor bit 5")
 
       val blocks = headerBytes.map { value =>
         BlockHeader(
@@ -141,7 +137,7 @@ object StreamDecoder {
           rate = value & RateMask
         )
       }
-      val tileHeader = TileHeader(anchored, rawTile = false, blocks)
+      val tileHeader = TileHeader(anchored, blocks)
 
       val anchorQ = if (anchored) {
         requireAvailable(stream, cursor, 4, s"tile $tile anchor")

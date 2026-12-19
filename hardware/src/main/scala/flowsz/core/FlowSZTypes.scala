@@ -3,7 +3,7 @@ package flowsz.core
 import chisel3._
 import chisel3.util.{Decoupled, log2Ceil}
 
-/** Width choices for one single-pass FlowSZ compressor core. */
+/** Lane count, write width and queue depths for one compression core. */
 final case class FlowSZParams(
     inputLanes: Int = 16,
     writerWords: Int = 32,
@@ -84,7 +84,7 @@ class FlowSZSelectedBlock extends Bundle {
   val address = UInt(64.W)
 }
 
-/** An absolute-address write expressed as little-endian 32-bit words. */
+/** Little-endian 32-bit words and their byte offset from the start of the frame. */
 class FlowSZWriteChunk(val p: FlowSZParams) extends Bundle {
   val address = UInt(64.W)
   // The writer checks this exclusive end address against the frame capacity.

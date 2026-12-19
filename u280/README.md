@@ -35,7 +35,8 @@ FLOWSZ_RTL=hardware/generated/1core/FlowSZCore.v make sim
 
 ## Build a board image
 
-Set up Vivado, Vitis and a U280 platform compatible with your board.
+Set up Vivado and Vitis with a U280 platform that matches the shell on
+your board. The design targets `xilinx_u280_gen3x16_xdma_1_202211_1`.
 To build an eight-core image targeting 275 MHz, replace the example path
 with the path to your platform's `.xpfm` file.
 
@@ -68,9 +69,11 @@ override that location.
 make host
 ```
 
-If you built the image on another machine, copy the `.xclbin` to the path
-shown below or adjust `image`. Set `--cores` and `--clock-mhz` to match
-the image. The clock argument converts hardware cycles to seconds.
+Both programs expect an image containing the `FlowSZKernel` compute units
+from the [board build](#build-a-board-image). If you built the image on
+another machine, copy the `.xclbin` to the board host and set `image` to
+its path. Set `--cores` and `--clock-mhz` to match the image. The clock
+argument converts hardware cycles to seconds.
 
 To check the [512-value sample](../hardware/src/test/resources/flowsz/sample.input.f32),
 use an absolute error bound of 0.125 (binary32 bits `0x3e000000`).

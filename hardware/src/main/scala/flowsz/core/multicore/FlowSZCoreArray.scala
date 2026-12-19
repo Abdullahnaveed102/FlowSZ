@@ -11,7 +11,7 @@ import flowsz.core.{
   FlowSZCore
 }
 
-/** Supported core-array sizes and physical grouping. */
+/** A placement tile groups up to four cores. Each core processes its own data tiles. */
 object FlowSZMulticorePlan {
   final val TileSize = 4
   final val SupportedCoreCounts = Vector(2, 4, 8)
@@ -48,7 +48,7 @@ class FlowSZCoreArrayIO(
   val busy = Output(Vec(coreCount, Bool()))
 }
 
-/** Four or fewer FlowSZ cores with only tile-local wiring. */
+/** Connect each core in a placement tile to its own set of ports. */
 private[multicore] final class FlowSZCoreTile(
     p: FlowSZParams,
     tileCoreCount: Int
@@ -80,7 +80,9 @@ private[multicore] final class FlowSZCoreTile(
   }
 }
 
-/** Group up to four cores for placement. Each produces its own FSZ2 stream. */
+/** An array of two, four or eight independent cores. The eight-core array
+  * uses two placement tiles of four cores each.
+  */
 final class FlowSZCoreArray(
     val coreCount: Int,
     val p: FlowSZParams = FlowSZParams()

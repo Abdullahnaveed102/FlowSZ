@@ -1,10 +1,15 @@
 # FlowSZ stream format
 
-A frame holds a sequence of finite IEEE 754 binary32 values. The encoder
-rounds the requested positive absolute error bound down to a power of two
-`epsilon_b` with exponent −128 through 126. It sets the quantization step
-to `2 * epsilon_b`, divides each value by this step and rounds to the nearest
-integer with ties to even. The decoder multiplies the integer by the step.
+A frame holds a sequence of finite IEEE 754 binary32 values. The standalone
+core and the Python encoder support 1 to 1,057,222,656 values per frame.
+The [U280 host](../u280/README.md#run-and-verify) splits a file into frames
+of up to 30,720 values by default to fit its on-chip output buffers.
+
+The requested absolute error bound must be a binary32 value in the range
+`2^-128 <= bound < 2^127`. The encoder sets `epsilon_b` to the largest power
+of two at or below the bound. It divides each value by `2 * epsilon_b` and
+rounds to the nearest integer with ties to even. The decoder multiplies the
+integer by the same step.
 
 For a successful frame, each quantized integer fits in a signed 32-bit word
 and is exactly representable in binary32. Multiplication by the step produces
@@ -13,7 +18,9 @@ at most half a step.
 
 ## Frame header
 
-The first 24 bytes contain six little-endian words.
+Each FlowSZ frame starts with the four-byte signature `FSZ2`, which gives
+the sample files their `.fsz2` extension. The 24-byte header contains six
+little-endian 32-bit words.
 
 | Byte offset | Contents |
 | --- | --- |

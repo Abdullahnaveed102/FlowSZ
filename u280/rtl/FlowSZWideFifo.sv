@@ -15,7 +15,7 @@ module FlowSZWideFifo #(
     output wire [511:0] out_data
 );
   localparam integer DEPTH = 1 << ADDRESS_BITS;
-  localparam [ADDRESS_BITS:0] DEPTH_COUNT = DEPTH;
+  localparam [ADDRESS_BITS:0] DEPTH_COUNT = DEPTH[ADDRESS_BITS:0];
   (* ram_style = "block" *) reg [511:0] memory [0:DEPTH-1];
   reg [ADDRESS_BITS-1:0] write_pointer;
   reg [ADDRESS_BITS-1:0] read_pointer;
