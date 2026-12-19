@@ -1,5 +1,7 @@
 # FlowSZ
 
+[![FlowSZ v1.0.0 on Zenodo](https://zenodo.org/badge/DOI/10.5281/zenodo.25415470.svg)](https://doi.org/10.5281/zenodo.25415470)
+
 FlowSZ is a streaming FPGA compressor for single-precision (IEEE 754 binary32)
 scientific data. For every successfully encoded frame, the absolute error
 of each reconstructed value stays within the user-specified bound.
